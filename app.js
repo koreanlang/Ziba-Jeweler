@@ -11,6 +11,7 @@ const I = {
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.4C19.500 15.400 12 20 12 20z"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', book: '<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zm0 0v14"/>',
   bag: '<path d="M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2"/>', chat: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+  ig: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.700"/><path d="M16.600 7.400h.01"/>',
   gem: '<circle cx="12" cy="15.500" r="5.500"/><path d="M8.500 3h7l2 3-5.500 4L6.500 6z"/>', cal: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',
   tool: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', clip: '<path d="M19 11l-7.500 7.500a4.500 4.500 0 0 1-6.400-6.400L13 4.300a3 3 0 0 1 4.300 4.300l-7.700 7.700a1.500 1.500 0 0 1-2.200-2.200L14 7.500"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>'
@@ -119,9 +120,9 @@ function chrome() {
   $('#tabs').innerHTML = L.map(x => link(x, 1)).join('');
   const s = S.site, web = (u, base) => { u = String(u).trim(); return /^https:\/\//.test(u) ? u : base + encodeURIComponent(u.replace(/^@/, '')); };
   const c = [s.phone && `Telefon: <a href="tel:${esc(s.phone.replace(/[^+\d]/g, ''))}">${esc(s.phone)}</a>`, s.email && `E-poçt: <a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.address && `Ünvan: ${esc(s.address)}`,
-    s.instagram && `<a href="${esc(web(s.instagram, 'https://instagram.com/'))}" target="_blank" rel="noopener">Instagram</a>`, s.facebook && `<a href="${esc(web(s.facebook, 'https://facebook.com/'))}" target="_blank" rel="noopener">Facebook</a>`].filter(Boolean);
-  $('#foot').hidden = r === 'mesajlar' || r === 'usta';
-  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div>${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><p class="by">Traccoon tərəfindən hazırlanıb</p></div>`;
+s.facebook && `<a href="${esc(web(s.facebook, 'https://facebook.com/'))}" target="_blank" rel="noopener">Facebook</a>`].filter(Boolean);
+  const igUrl = s.instagram && web(s.instagram, 'https://www.instagram.com/'), ig = igUrl && `<a class="ig" href="${esc(igUrl)}" target="_blank" rel="noopener">${ico('ig')}<span>@${esc(decodeURIComponent(igUrl.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()))}</span></a>`;
+  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div><h2>Əlaqə</h2>${ig || ''}${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : ig ? '' : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><p class="by">Sayt Mehfam tərəfindən hazırlanıb</p></div>`;
   if (B.demo) {
     const d = $('#demo'), ro = B.role(); d.hidden = false;
     d.innerHTML = `<div class="wrap"><span><b>Sınaq rejimi.</b> Məhsullar nümunədir, yazdıqlarınız yalnız bu brauzerdə qalır.</span><button class="rs" data-a="reset">Sıfırla</button><span class="seg"><button data-a="role" data-id="guest" aria-pressed="${ro !== 'admin'}">Müştəri</button><button data-a="role" data-id="admin" aria-pressed="${ro === 'admin'}">Usta</button></span></div>`;
