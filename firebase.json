@@ -1,0 +1,6 @@
+{
+  "hosting": { "public": ".", "ignore": ["firebase.json", ".firebaserc", "*.rules", "*.md", "**/.*", "**/node_modules/**"],
+    "headers": [{ "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }] },
+  "firestore": { "rules": "firestore.rules" },
+  "storage": { "rules": "storage.rules" }
+}

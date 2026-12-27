@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // USTANIN GMAIL ÜNVANINI BURAYA YAZIN (config.js ilə eyni)
+    function admin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email in ['usta@gmail.com'];
+    }
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    match /site/{id}  { allow read: if true; allow write: if admin(); }
+    match /works/{id} { allow read: if resource.data.published == true || admin(); allow write: if admin(); }
+    match /users/{uid} { allow read: if me(uid) || admin(); allow create, update: if me(uid); }
+
+    // İmzalanmış müqavilə nə dəyişdirilir, nə silinir
+    match /contracts/{id} {
+      allow read: if admin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if me(request.resource.data.uid)
+        && id == request.auth.uid + '_v' + string(request.resource.data.version);
+    }
+
+    match /orders/{id} {
+      allow read: if admin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if me(request.resource.data.uid)
+        && request.resource.data.status == 'new' && request.resource.data.price == ''
+        && get(/databases/$(db)/documents/contracts/$(request.resource.data.contractId)).data.uid == request.auth.uid;
+      allow update: if admin() || (me(resource.data.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt'])
+        && ((resource.data.status == 'offer' && request.resource.data.status == 'accepted')
+          || (resource.data.status in ['new', 'offer'] && request.resource.data.status == 'canceled')));
+      allow delete: if admin();
+    }
+
+    match /chats/{uid} {
+      allow read: if me(uid) || admin();
+      allow create, update: if me(uid) || admin();
+      match /messages/{id} {
+        allow read: if me(uid) || admin();
+        allow create: if (me(uid) && request.resource.data.from == 'u') || (admin() && request.resource.data.from == 'a');
+        allow update, delete: if (me(uid) && resource.data.from == 'u' && (request.resource == null || request.resource.data.from == 'u'))
+          || (admin() && resource.data.from == 'a' && (request.resource == null || request.resource.data.from == 'a'));
+      }
+    }
+  }
+}
