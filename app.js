@@ -71,7 +71,7 @@ B.onUser(u => {
     subs.push(watch('orders', mine, d => { S.orders = d.sort((a, b) => b.at - a.at); render(); }), watch('contracts', mine, d => { S.contracts = d.sort((a, b) => b.at - a.at); S.conLoaded = true; render(); gate(); }));
     if (u.admin) subs.push(watch('chats', null, d => { S.chats = d.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); render(); }), watch('users', null, d => { S.users = d; render(); }));
     else { subs.push(watch('chats/' + u.uid, null, d => { S.chats = d ? [d] : []; render(); }), watch('users/' + u.uid, null, d => { S.me = d; S.meLoaded = true; render(); gate(); })); openPeer(u.uid); }
-    after?.fromLogin && dlg.open && dlg.dataset.k === 'login' && dlg.close();
+    if (dlg.open && dlg.dataset.k === 'login') { dlg.close(); if (u.admin) { after = null; toast('Usta kimi daxil oldunuz'); location.hash = 'usta'; } }
   }
   render();
 });
@@ -121,7 +121,7 @@ function chrome() {
   const c = [s.phone && `Telefon: <a href="tel:${esc(s.phone.replace(/[^+\d]/g, ''))}">${esc(s.phone)}</a>`, s.email && `E-poçt: <a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.address && `Ünvan: ${esc(s.address)}`,
 s.facebook && `<a href="${esc(web(s.facebook, 'https://facebook.com/'))}" target="_blank" rel="noopener">Facebook</a>`].filter(Boolean);
   const igUrl = s.instagram && web(s.instagram, 'https://www.instagram.com/'), ig = igUrl && `<a class="ig" href="${esc(igUrl)}" target="_blank" rel="noopener">${ico('ig')}<span>@${esc(decodeURIComponent(igUrl.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()))}</span></a>`;
-  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div><h2>Əlaqə</h2>${ig || ''}${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : ig ? '' : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><p class="by">Sayt Mehfam tərəfindən hazırlanıb</p></div>`;
+  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div><h2>Əlaqə</h2>${ig || ''}${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : ig ? '' : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><p class="by">© 2026 mehfam</p></div>`;
   if (B.demo) {
     const d = $('#demo'), ro = B.role(); d.hidden = false;
     d.innerHTML = `<div class="wrap"><span><b>Sınaq rejimi.</b> Məhsullar nümunədir, yazdıqlarınız yalnız bu brauzerdə qalır.</span><button class="rs" data-a="reset">Sıfırla</button><span class="seg"><button data-a="role" data-id="guest" aria-pressed="${ro !== 'admin'}">Müştəri</button><button data-a="role" data-id="admin" aria-pressed="${ro === 'admin'}">Usta</button></span></div>`;
