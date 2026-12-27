@@ -1,10 +1,10 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // USTANIN GMAIL ÜNVANINI BURAYA YAZIN (config.js ilə eyni)
+    // Usta: Firestore-da admins/<gmail> sənədi olan hesab
     function admin() {
       return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.email in ['usta@gmail.com'];
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.token.email.lower()));
     }
     match /works/{f=**} {
       allow read: if true;

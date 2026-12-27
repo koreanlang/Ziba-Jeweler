@@ -50,6 +50,7 @@ async function demo() {
   const tell = () => { save(); userSubs.forEach(f => f(who())); };
   return {
     demo: true,
+    limit: { size: 5e7, video: true },
     src: u => u.startsWith('demo:') ? files[u.slice(5)] || '' : u,
     onUser(cb) { userSubs.add(cb); queueMicrotask(() => cb(who())); },
     role: () => st.role || 'guest',
@@ -87,14 +88,37 @@ async function live() {
   const [A, U, F, S] = await Promise.all(['app', 'auth', 'firestore', 'storage'].map(x => import(V + x + '.js')));
   const app = A.initializeApp(config.firebase), auth = U.getAuth(app), db = F.getFirestore(app), st = S.getStorage(app);
   auth.languageCode = 'az';
-  const admins = config.adminEmails.map(e => e.toLowerCase());
-  const shape = u => u && { uid: u.uid, name: u.displayName || '', email: u.email || '', phone: u.phoneNumber || '',
-    admin: u.emailVerified && admins.includes((u.email || '').toLowerCase()), adminUnverified: !u.emailVerified && admins.includes((u.email || '').toLowerCase()) };
+  // Usta: Firestore-da admins/<gmail> sənədi olan təsdiqlənmiş hesab. Ünvan açıq kodda yazılmır.
+  const shape = async u => {
+    if (!u) return null;
+    let admin = false;
+    if (u.email && u.emailVerified) try { admin = (await F.getDoc(F.doc(db, 'admins', u.email.toLowerCase()))).exists(); } catch (e) { console.warn(e); }
+    return { uid: u.uid, name: u.displayName || '', email: u.email || '', phone: u.phoneNumber || '', admin };
+  };
+  // Kartsız variant: fayllar bazanın özündə, hər biri ayrıca sənəddə (900 KB-a qədər)
+  const inDb = config.files !== 'storage', got = {}, asked = {}, HOLD = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==#';
+  async function load(id) {
+    const key = new URL('fayl/' + id, location.href).href; let blob = null, keep = null;
+    try { keep = await caches.open('ziba-fayl'); blob = await (await keep.match(key))?.blob(); } catch { keep = null; }
+    if (!blob) {
+      const d = (await F.getDoc(F.doc(db, 'files', id))).data(); if (!d) return;
+      blob = new Blob([d.data.toUint8Array()], { type: d.type });
+      if (d.pub) keep?.put(key, new Response(blob, { headers: { 'Content-Type': d.type } })).catch(() => {});
+    }
+    got[id] = URL.createObjectURL(blob);
+    document.querySelectorAll(`[src$="#${id}"]`).forEach(e => e.src = got[id]); document.querySelectorAll(`a[href$="#${id}"]`).forEach(e => e.href = got[id]);
+  }
   let captcha, sms;
   return {
     demo: false,
-    src: u => u,
-    onUser: cb => U.onAuthStateChanged(auth, u => cb(shape(u))),
+    limit: inDb ? { size: 9e5, video: false } : { size: 5e7, video: true },
+    src(u) {
+      if (!u.startsWith('fs:')) return u;
+      const id = u.slice(3); if (got[id]) return got[id];
+      asked[id] ||= load(id).catch(e => { console.warn(e); delete asked[id]; });
+      return HOLD + id;
+    },
+    onUser: cb => { let n = 0; return U.onAuthStateChanged(auth, async u => { const k = ++n, s = await shape(u); if (k === n) cb(s); }); },
     async signIn(kind, v = {}) {
       if (kind === 'google') return U.signInWithPopup(auth, new U.GoogleAuthProvider());
       if (kind === 'facebook') return U.signInWithPopup(auth, new U.FacebookAuthProvider());
@@ -121,10 +145,14 @@ async function live() {
     set: (p, d) => F.setDoc(F.doc(db, p), d, { merge: true }),
     add: async (p, d) => (await F.addDoc(F.collection(db, p), d)).id,
     del: p => F.deleteDoc(F.doc(db, p)),
-    put: (p, blob, progress) => new Promise((ok, no) => {
+    put: inDb ? async (p, blob) => {
+      const [dir, owner] = p.split('/'), pub = dir === 'works', r = F.doc(F.collection(db, 'files'));
+      await F.setDoc(r, { pub, uid: pub ? auth.currentUser.uid : owner, type: blob.type, at: Date.now(), data: F.Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer())) });
+      return { url: 'fs:' + r.id, path: 'files/' + r.id };
+    } : (p, blob, progress) => new Promise((ok, no) => {
       const t = S.uploadBytesResumable(S.ref(st, p), blob, { contentType: blob.type });
       t.on('state_changed', s => progress?.(s.bytesTransferred / s.totalBytes), no, async () => { try { ok({ url: await S.getDownloadURL(t.snapshot.ref), path: p }); } catch (e) { no(e); } });
     }),
-    rm: p => S.deleteObject(S.ref(st, p)).catch(() => {})
+    rm: p => p.startsWith('files/') ? F.deleteDoc(F.doc(db, p)).catch(() => {}) : S.deleteObject(S.ref(st, p)).catch(() => {})
   };
 }

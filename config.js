@@ -11,8 +11,9 @@ export const config = {
     appId: "1:749423910563:web:c49b64271b2eb138e4a916"
   },
 
-  // Ustanın Gmail ünvanı. Eyni ünvanı firestore.rules və storage.rules fayllarına da yazın.
-  adminEmails: [],
+  // Şəkil və fayllar: 'baza' kartsız işləyir (hər fayl 900 KB-a qədər, video yoxdur),
+  // 'storage' Firebase Storage istifadə edir (Blaze planı lazımdır, 50 MB-a qədər).
+  files: 'baza',
 
   // Hansı giriş üsulları görünsün. Yalnız Firebase-də aktiv etdiklərinizi true edin.
   login: { google: true, email: true, phone: false, facebook: false }

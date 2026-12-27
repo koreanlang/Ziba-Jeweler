@@ -6,7 +6,7 @@ import { cutout } from './cutout.js';
 /* ---------- Köməkçilər ---------- */
 const $ = q => document.querySelector(q), dlg = $('#dlg'), dlg2 = $('#dlg2'), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const src = u => { const s = B.src(String(u || '')); return /^(https:|blob:|assets\/)/.test(s) ? esc(s) : ''; };
+const src = u => { const s = B.src(String(u || '')); return /^(https:|blob:|assets\/|data:image\/gif;)/.test(s) ? esc(s) : ''; };
 const I = {
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.4C19.500 15.400 12 20 12 20z"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', book: '<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zm0 0v14"/>',
@@ -71,7 +71,6 @@ B.onUser(u => {
     subs.push(watch('orders', mine, d => { S.orders = d.sort((a, b) => b.at - a.at); render(); }), watch('contracts', mine, d => { S.contracts = d.sort((a, b) => b.at - a.at); S.conLoaded = true; render(); gate(); }));
     if (u.admin) subs.push(watch('chats', null, d => { S.chats = d.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); render(); }), watch('users', null, d => { S.users = d; render(); }));
     else { subs.push(watch('chats/' + u.uid, null, d => { S.chats = d ? [d] : []; render(); }), watch('users/' + u.uid, null, d => { S.me = d; S.meLoaded = true; render(); gate(); })); openPeer(u.uid); }
-    if (u.adminUnverified) toast('Usta hesabı üçün Google ilə daxil olun və ya e-poçtu təsdiqləyin.');
     after?.fromLogin && dlg.open && dlg.dataset.k === 'login' && dlg.close();
   }
   render();
@@ -322,7 +321,7 @@ function mesajlar() {
   const c = S.chats.find(x => x.id === S.peer), us = S.users.find(x => x.id === S.peer);
   const conv = !S.peer ? '<div class="msgs"><p class="hint" style="margin:auto">Soldan müştərini seçin.</p></div>' : `<header>${a ? `<button class="ic bk" data-a="back" aria-label="Müştərilərə qayıt">${ico('l')}</button>` : ''}<div><b>${esc(a ? c?.name || us?.name || 'Müştəri' : S.site.name)}</b>${a && us ? `<div class="hint">${esc([us.phone, us.email, us.social].filter(Boolean).join(', '))}</div>` : ''}</div></header>
   <div class="msgs">${S.msgs.length ? S.msgs.map(bubble).join('') : '<p class="hint" style="margin:auto">Hələ mesaj yoxdur. İlk mesajı yazın.</p>'}</div>
-  <form class="send" id="fmsg">${S.attach ? `<div class="row sp"><span>${esc(S.attach.name)}${S.attach.p != null ? `, ${Math.round(S.attach.p * 100)}% yükləndi` : ''}</span><button type="button" class="b3" data-a="unattach">Çıxar</button></div>` : ''}<div class="ln"><label class="ic" title="Şəkil, PDF və ya video" style="cursor:pointer">${ico('clip')}<input type="file" id="mfile" accept="image/*,video/*,application/pdf" style="position:absolute;width:1px;height:1px;opacity:0" aria-label="Şəkil, PDF və ya video əlavə et"></label><textarea id="mtext" rows="1" placeholder="Mesaj yazın" aria-label="Mesaj"></textarea><button class="b1" ${sending ? 'disabled' : ''}>Göndər</button></div></form>`;
+  <form class="send" id="fmsg">${S.attach ? `<div class="row sp"><span>${esc(S.attach.name)}${S.attach.p != null ? `, ${Math.round(S.attach.p * 100)}% yükləndi` : ''}</span><button type="button" class="b3" data-a="unattach">Çıxar</button></div>` : ''}<div class="ln"><label class="ic" title="${B.limit.video ? 'Şəkil, PDF və ya video' : 'Şəkil və ya PDF'}" style="cursor:pointer">${ico('clip')}<input type="file" id="mfile" accept="image/*,${B.limit.video ? 'video/*,' : ''}application/pdf" style="position:absolute;width:1px;height:1px;opacity:0" aria-label="${B.limit.video ? 'Şəkil, PDF və ya video' : 'Şəkil və ya PDF'} əlavə et"></label><textarea id="mtext" rows="1" placeholder="Mesaj yazın" aria-label="Mesaj"></textarea><button class="b1" ${sending ? 'disabled' : ''}>Göndər</button></div></form>`;
   return w(`<div class="chat ${a ? S.peer ? 'open' : '' : 'solo'}">${a ? `<div class="who">${S.chats.map(x => `<button data-a="peer" data-id="${esc(x.id)}" ${x.id === S.peer ? 'aria-current="true"' : ''}><span class="row sp"><b>${esc(x.name || 'Müştəri')}</b>${unread(x) ? '<span class="dot">yeni</span>' : ''}</span><small>${esc(x.last || '')}</small></button>`).join('') || '<p class="hint" style="padding:16px">Hələ yazan olmayıb.</p>'}</div>` : ''}<div class="conv">${conv}</div></div>`);
 }
 let sending = false;
@@ -369,7 +368,8 @@ function usta() {
 async function shrink(file, max = 1800) {
   let b; try { b = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw { code: 'storage/unauthorized' }; }
   const k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
-  return new Promise(ok => c.toBlob(ok, file.type === 'image/png' ? 'image/png' : 'image/jpeg', .87));
+  const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg', out = await new Promise(ok => c.toBlob(ok, type, .87));
+  return out.size > B.limit.size && max > 400 ? shrink(file, Math.max(c.width, c.height) * .82) : out;
 }
 let ed;
 function editDialog(id) {
@@ -454,7 +454,7 @@ document.addEventListener('change', e => {
   if (t.id === 'efile' || t.id === 'ecam') { addPics([...t.files]); t.value = ''; }
   if (t.id === 'glogo' && t.files[0]) $('#glogoimg').src = URL.createObjectURL(t.files[0]);
   if (t.id === 'ghero' && t.files[0]) t.closest('.row').querySelector('img').src = URL.createObjectURL(t.files[0]);
-  if (t.id === 'mfile' && t.files[0]) { const f = t.files[0]; if (!TYPES.test(f.type) && !/^image\//.test(f.type)) toast('Şəkil, PDF və ya video seçin'); else if (f.size > 50e6) toast('Fayl 50 MB-dan böyükdür'); else S.attach = { f, name: f.name }; t.value = ''; render(); }
+  if (t.id === 'mfile' && t.files[0]) { const f = t.files[0]; if (!TYPES.test(f.type) && !/^image\//.test(f.type)) toast('Şəkil, PDF və ya video seçin'); else if (/^video/.test(f.type) && !B.limit.video) toast('Video hələ göndərilmir. Şəkil və ya PDF seçin.'); else if (f.size > B.limit.size && !/^image\/(png|jpeg|webp)$/.test(f.type)) toast(`Fayl ${B.limit.size < 1e6 ? '900 KB' : '50 MB'}-dan böyükdür`); else S.attach = { f, name: f.name }; t.value = ''; render(); }
 });
 let qt; document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); S.page = S.q ? 1 : 0; render(); }, 250); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'mtext' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); sendMsg(); } });
