@@ -6,20 +6,20 @@ export const STATUS = {
 };
 // Modlar: bütün səhifə seçilən rəngin tonlarında olur. bg fon, deep başlıq, surf səthlər, line xətlər, soft ikinci dərəcəli yazı
 export const MODES = {
-  goy: { name: 'Göy', bg: '#1a1c40', deep: '#111229', surf: '#25284f', line: '#4b4f7d', soft: '#bcbed4', hero: 'assets/ziba.jpg' },
-  bordo: { name: 'Bordo', bg: '#4a0c1f', deep: '#310614', surf: '#5e192d', line: '#8d4d5e', soft: '#dfc0c9', hero: 'assets/ziba-bordo.jpg' },
-  yasil: { name: 'Yaşıl', bg: '#0d3b30', deep: '#072820', surf: '#174a3d', line: '#44725f', soft: '#b5cec4', hero: 'assets/ziba-yasil.jpg' }
+  goy: { name: 'Göy', bg: '#1a1c40', deep: '#111229', surf: '#25284f', line: '#4b4f7d', soft: '#bcbed4' },
+  bordo: { name: 'Bordo', bg: '#4a0c1f', deep: '#310614', surf: '#5e192d', line: '#8d4d5e', soft: '#dfc0c9' },
+  yasil: { name: 'Yaşıl', bg: '#0d3b30', deep: '#072820', surf: '#174a3d', line: '#44725f', soft: '#b5cec4' }
 };
 export const PAPERS = { 'Ağ': '#ffffff', 'İnci': '#f1f1ef', 'Gümüş': '#dfe1e3', 'Qara məxmər': '#1d1c1f' };
 export const FONTS = { 'Cormorant': 'Cormorant Garamond', 'Ysabeau': 'Ysabeau', 'Literata': 'Literata', 'Playfair': 'Playfair', 'Commissioner': 'Commissioner' };
 
 export const SITE = {
-  name: 'ZIBA', logo: { url: 'assets/logo.webp', mark: 'assets/logo-mark.webp' }, look: 3, mode: 'goy', cats: CATEGORIES,
+  name: 'ZIBA', logo: { url: 'assets/logo.webp', mark: 'assets/logo-mark.webp' }, look: 4, mode: 'goy', cats: CATEGORIES,
   intro: 'Əl işi zərgərlik. Hazır məhsullara baxın, bəyəndiyinizi sifariş edin və ya öz fikrinizi yazın.',
   about: 'Hər məhsulun materialı, çəkisi və ölçüsü kataloqda yazılır. Qiymət və təhvil tarixi işə başlamazdan əvvəl sizinlə razılaşdırılır.',
   phone: '', email: '', address: '', instagram: 'https://www.instagram.com/ziba.jeweler/', facebook: '',
   paper: '#ffffff', font: 'Cormorant Garamond', layout: 'card',
-  albumTitle: 'Kataloq', hero: { url: 'assets/ziba.jpg' },
+  albumTitle: 'Kataloq',
   seller: '', contractVersion: 1,
   contract: `1. Tərəflər
 Bu müqavilə bir tərəfdən {satıcı} (bundan sonra "Usta"), digər tərəfdən {müştəri} (bundan sonra "Müştəri") arasında bağlanır.
@@ -62,3 +62,16 @@ export const SAMPLE_WORKS = [
   w('halqasirga', 4.5, 'Halqa sırğa', 'Sırğa', 'Sarı qızıl, 585 əyar', '', 'Cütü 5,4 q', 'Diametr 28 mm', '1120', 'Hamar, yumru halqa. Gündəlik taxmaq üçün yüngüldür.'),
   w('bilerzik', 5.5, 'Hamar bilərzik', 'Bilərzik', 'Çəhrayı qızıl, 585 əyar', '', '16,8 q', 'Daxili diametr 60 mm', '3750', 'Enli, içdən yuvarlaq bilərzik. Daxilinə yazı həkk olunur.')
 ];
+const T = {
+  solitaire: ['Solitaire ring', 'Кольцо с одним камнем', 'A round stone held by four prongs. The band narrows towards the stone.', 'Круглый камень в четырёх крапанах. Ободок сужается к камню.'],
+  sirga: ['Blue stone earrings', 'Серьги с синим камнем', 'Drop earrings. The oval stone is framed by small stones.', 'Серьги-подвески. Овальный камень в обрамлении мелких камней.'],
+  kulon: ['Red stone pendant', 'Кулон с красным камнем', 'The oval stone is framed by small stones. The chain is linked by hand.', 'Овальный камень в обрамлении мелких камней. Цепочка собрана вручную.'],
+  mohur: ['Signet ring', 'Перстень-печатка', 'A heavy ring with a wide face. A name or date can be engraved inside.', 'Массивное кольцо с широкой площадкой. Внутри можно выгравировать имя или дату.'],
+  bros: ['Pearl brooch', 'Брошь с жемчугом', 'A brooch shaped like a leafy branch, with a pin clasp.', 'Брошь в виде ветки с листьями, с булавочной застёжкой.'],
+  daslibant: ['Eternity ring', 'Кольцо с дорожкой камней', 'Stones run all the way round. It cannot be resized later, so measure carefully.', 'Камни идут по всему кругу. Размер потом не изменить, поэтому измеряйте точно.'],
+  halqasirga: ['Hoop earrings', 'Серьги-кольца', 'Smooth round hoops, light enough for every day.', 'Гладкие круглые кольца, лёгкие на каждый день.'],
+  halqa: ['Wedding rings', 'Обручальные кольца', 'A smooth pair, rounded on the inside. Each ring is measured separately.', 'Гладкая пара, скруглённая внутри. Каждое кольцо измеряется отдельно.'],
+  bilerzik: ['Smooth bangle', 'Гладкий браслет', 'A wide bangle, rounded on the inside. Engraving is possible inside.', 'Широкий жёсткий браслет, скруглённый внутри. Внутри возможна гравировка.'],
+  qolbaq: ['Chain bracelet', 'Браслет-цепь', 'Large oval links. The length is chosen to fit your wrist.', 'Крупные овальные звенья. Длина подбирается по запястью.']
+};
+for (const w of SAMPLE_WORKS) [w.name_en, w.name_ru, w.desc_en, w.desc_ru] = T[w.id];

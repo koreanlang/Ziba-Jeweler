@@ -29,12 +29,13 @@ async function demo() {
     for (const k of ['intro', 'about']) if (/əsər/i.test(old[k] || '')) old[k] = SITE[k];
     if (!old.logo) Object.assign(old, { logo: SITE.logo, font: SITE.font });
     if (old.name === 'Zərgər emalatxanası') old.name = SITE.name;
-    if (!old.hero?.path) old.hero = SITE.hero;
+    delete old.hero;
     old.instagram ||= SITE.instagram;
     Object.assign(old, { mode: SITE.mode, cats: SITE.cats, look: SITE.look });
     for (const { id, ...w } of SAMPLE_WORKS) {
       if (['sirga', 'bros', 'halqasirga', 'bilerzik'].includes(id)) st.docs['works/' + id] ||= w;
       else if (st.docs['works/' + id]) st.docs['works/' + id].cat = w.cat;
+      const x = st.docs['works/' + id]; if (x) for (const k of ['name_en', 'name_ru', 'desc_en', 'desc_ru']) x[k] ||= w[k];
     }
   }
   const subs = new Set(), userSubs = new Set();

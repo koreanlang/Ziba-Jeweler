@@ -2,6 +2,8 @@ import { config } from './config.js';
 import { backend as B } from './backend.js';
 import { SITE, CATEGORIES, STATUS, MODES, PAPERS, FONTS } from './defaults.js';
 import { cutout } from './cutout.js';
+import { LANGS, getLang, setLang, tr } from './i18n.js';
+import { POLICY, POLICY_DATE } from './policy.js';
 
 /* ---------- Köməkçilər ---------- */
 const $ = q => document.querySelector(q), dlg = $('#dlg'), dlg2 = $('#dlg2'), main = $('#main');
@@ -12,6 +14,7 @@ const I = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', book: '<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zm0 0v14"/>',
   bag: '<path d="M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2"/>', chat: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
   ig: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><circle cx="12" cy="12" r="3.700"/><path d="M16.600 7.400h.01"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>', play: '<path d="M8 5l11 7-11 7z"/>', seal: '<circle cx="12" cy="9" r="5"/><path d="M9 13.500L8 21l4-2 4 2-1-7.500"/>',
   gem: '<circle cx="12" cy="15.500" r="5.500"/><path d="M8.500 3h7l2 3-5.500 4L6.500 6z"/>', cal: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',
   tool: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', clip: '<path d="M19 11l-7.500 7.500a4.500 4.500 0 0 1-6.400-6.400L13 4.300a3 3 0 0 1 4.300 4.300l-7.700 7.700a1.500 1.500 0 0 1-2.200-2.200L14 7.500"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>'
@@ -56,20 +59,20 @@ const ERR = { 'auth/invalid-credential': 'E-poçt və ya şifrə yanlışdır.',
 const why = e => ERR[e?.code] || 'Alınmadı. İnterneti yoxlayıb yenidən cəhd edin.';
 
 /* ---------- Məlumat ---------- */
-const S = { site: { ...SITE }, works: [], orders: [], chats: [], msgs: [], users: [], contracts: [], user: null, me: null, ready: false,
+const S = { site: { ...SITE }, works: [], orders: [], chats: [], msgs: [], users: [], contracts: [], certs: [], cert: null, certId: '', slide: 0, still: false, user: null, me: null, ready: false,
   cat: '', q: '', mode: 'album', only: false, page: 0, tab: 'eserler', peer: null, attach: null };
 let subs = [], msgSub = null, siteSub, worksSub;
 const bad = e => { console.error(e); toast(why(e)); };
 const watch = (p, w, cb) => B.watch(p, w, cb, bad);
 B.onUser(u => {
   subs.forEach(f => f()); subs = []; msgSub?.(); msgSub = null; worksSub?.(); siteSub?.();
-  Object.assign(S, { user: u, me: null, orders: [], chats: [], msgs: [], users: [], contracts: [], peer: null, attach: null, meLoaded: false, conLoaded: false });
+  Object.assign(S, { user: u, me: null, orders: [], chats: [], msgs: [], users: [], contracts: [], certs: [], peer: null, attach: null, meLoaded: false, conLoaded: false });
   siteSub = watch('site/main', null, d => { S.site = { ...SITE, ...d }; theme(); render(); });
   worksSub = watch('works', u?.admin ? null : ['published', true], d => { S.works = d.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); S.ready = true; render(); });
   if (u) {
     const mine = u.admin ? null : ['uid', u.uid];
     subs.push(watch('orders', mine, d => { S.orders = d.sort((a, b) => b.at - a.at); render(); }), watch('contracts', mine, d => { S.contracts = d.sort((a, b) => b.at - a.at); S.conLoaded = true; render(); gate(); }));
-    if (u.admin) subs.push(watch('chats', null, d => { S.chats = d.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); render(); }), watch('users', null, d => { S.users = d; render(); }));
+    if (u.admin) subs.push(watch('chats', null, d => { S.chats = d.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); render(); }), watch('users', null, d => { S.users = d; render(); }), watch('certs', null, d => { S.certs = d.sort((a, b) => b.at - a.at); render(); }));
     else { subs.push(watch('chats/' + u.uid, null, d => { S.chats = d ? [d] : []; render(); }), watch('users/' + u.uid, null, d => { S.me = d; S.meLoaded = true; render(); gate(); })); openPeer(u.uid); }
     if (dlg.open && dlg.dataset.k === 'login') { dlg.close(); if (u.admin) { after = null; toast('Usta kimi daxil oldunuz'); location.hash = 'usta'; } }
   }
@@ -104,24 +107,37 @@ function theme() {
   r.setProperty('--disp', `'${Object.values(FONTS).includes(S.site.font) ? S.site.font : SITE.font}'`);
   document.title = S.site.name; $('meta[name=theme-color]').content = m.deep;
 }
-const heroSrc = () => src(S.site.hero?.path ? S.site.hero.url : MODES[mode()].hero);
+const slides = () => { const L = S.works.filter(w => w.published && w.images?.length), P = L.filter(w => w.portfolio); return (P.length ? P : L).slice(0, 10); };
+// Ana səhifədə məhsullar növbə ilə, yavaş yaxınlaşma və yumşaq keçidlə görünür
+function show() {
+  const L = slides(), a = S.user?.admin; if (!L.length) return `<div class="shot none"><img src="${src(S.site.logo?.mark || S.site.logo?.url)}" alt=""><p>Məhsullar tezliklə burada görünəcək</p>${a ? '<button class="b2" data-a="new">Məhsul əlavə et</button>' : ''}</div>`;
+  S.slide %= L.length;
+  return `<div class="shot show ${S.still ? 'still' : ''}">${L.map((w, i) => `<button class="sl ${i === S.slide ? 'on' : ''}" data-a="view" data-id="${esc(w.id)}" ${i === S.slide ? '' : 'tabindex="-1" aria-hidden="true"'}>${pic(w)}<span>${esc(nm(w))}</span></button>`).join('')}${L.length > 1 ? `<div class="dots">${L.map((w, i) => `<button data-a="slide" data-id="${i}" aria-label="Məhsul ${i + 1}" aria-current="${i === S.slide}"></button>`).join('')}<button class="ic" data-a="still" aria-label="${S.still ? 'Hərəkəti davam etdir' : 'Hərəkəti dayandır'}">${ico(S.still ? 'play' : 'pause')}</button></div>` : ''}</div>`;
+}
+function slideTo(n) {
+  const E = main.querySelectorAll('.show .sl'), D = main.querySelectorAll('.dots [data-a=slide]'); if (!E.length) return;
+  S.slide = (n + E.length) % E.length;
+  E.forEach((e, i) => { const on = i === S.slide; e.classList.toggle('on', on); e.tabIndex = on ? 0 : -1; on ? e.removeAttribute('aria-hidden') : e.setAttribute('aria-hidden', 'true'); D[i]?.setAttribute('aria-current', on); });
+}
+let beat = Date.now();
+setInterval(() => { if (Date.now() - beat < 4800 || S.still || document.hidden || dlg.open || matchMedia('(prefers-reduced-motion:reduce)').matches || !main.querySelector('.show')) return; beat = Date.now(); slideTo(S.slide + 1); }, 400);
 const cats = () => S.site.cats?.length ? S.site.cats : CATEGORIES;
 
 /* ---------- Səhifə çərçivəsi ---------- */
-const ROUTES = ['home', 'kataloq', 'sifarisler', 'mesajlar', 'hesab', 'usta'];
-const route = () => { const h = location.hash.slice(1); return ROUTES.includes(h) ? h : 'home'; };
+const ROUTES = ['home', 'kataloq', 'sifarisler', 'mesajlar', 'hesab', 'usta', 'mexfilik', 'sertifikat'];
+const route = () => { const h = location.hash.slice(1); return h.startsWith('sertifikat-') ? 'sertifikat' : ROUTES.includes(h) ? h : 'home'; };
 const unread = c => S.user?.admin ? c.lastFrom === 'u' && c.lastAt > (c.readA || 0) : c.lastFrom === 'a' && c.lastAt > (c.readU || 0);
 function chrome() {
   const a = S.user?.admin, r = route(), un = S.chats.filter(unread).length, od = S.orders.filter(o => o.status === (a ? 'new' : 'offer')).length;
   const L = [['home', 'Ana səhifə', 'home'], ['kataloq', 'Kataloq', 'book'], ['sifarisler', 'Sifarişlər', 'bag', od], ['mesajlar', 'Mesajlar', 'chat', un], a ? ['usta', 'İdarə', 'tool'] : ['hesab', S.user ? 'Hesab' : 'Daxil ol', 'me']];
   const link = ([h, t, i, n], tab) => `<a href="#${h}" ${r === h ? 'aria-current="page"' : ''}>${tab ? ico(i) : ''}<span>${t}</span>${n ? `<b class="dot">${n}</b>` : ''}</a>`;
-  $('#top').innerHTML = `<div class="wrap"><a class="brand" href="#home">${S.site.logo?.url ? `<img src="${src(S.site.logo.mark || S.site.logo.url)}" alt="">` : ''}<span>${esc(S.site.name)}</span></a><nav aria-label="Əsas">${L.map(x => link(x)).join('')}</nav><div class="modes" role="group" aria-label="Səhifənin rəngi">${Object.entries(MODES).map(([k, m]) => `<button data-a="mod" data-id="${k}" aria-pressed="${mode() === k}" title="${m.name}" aria-label="${m.name} mod"><i style="background:${m.bg}"></i></button>`).join('')}</div></div>`;
+  $('#top').innerHTML = `<div class="wrap"><a class="brand" href="#home">${S.site.logo?.url ? `<img src="${src(S.site.logo.mark || S.site.logo.url)}" alt="">` : ''}<span>${esc(S.site.name)}</span></a><nav aria-label="Əsas">${L.map(x => link(x)).join('')}</nav><div class="modes" role="group" aria-label="Səhifənin rəngi">${Object.entries(MODES).map(([k, m]) => `<button data-a="mod" data-id="${k}" aria-pressed="${mode() === k}" title="${m.name}" aria-label="${m.name} mod"><i style="background:${m.bg}"></i></button>`).join('')}</div><select id="lang" aria-label="Dil" data-raw>${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${getLang() === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`;
   $('#tabs').innerHTML = L.map(x => link(x, 1)).join('');
   const s = S.site, web = (u, base) => { u = String(u).trim(); return /^https:\/\//.test(u) ? u : base + encodeURIComponent(u.replace(/^@/, '')); };
   const c = [s.phone && `Telefon: <a href="tel:${esc(s.phone.replace(/[^+\d]/g, ''))}">${esc(s.phone)}</a>`, s.email && `E-poçt: <a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`, s.address && `Ünvan: ${esc(s.address)}`,
 s.facebook && `<a href="${esc(web(s.facebook, 'https://facebook.com/'))}" target="_blank" rel="noopener">Facebook</a>`].filter(Boolean);
   const igUrl = s.instagram && web(s.instagram, 'https://www.instagram.com/'), ig = igUrl && `<a class="ig" href="${esc(igUrl)}" target="_blank" rel="noopener">${ico('ig')}<span>@${esc(decodeURIComponent(igUrl.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()))}</span></a>`;
-  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div><h2>Əlaqə</h2>${ig || ''}${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : ig ? '' : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><p class="by">© 2026 mehfam</p></div>`;
+  $('#foot').innerHTML = `<div class="wrap"><div><h2>${esc(s.name)}</h2><p>${esc(s.about)}</p></div><div><h2>Əlaqə</h2>${ig || ''}${c.length ? `<ul>${c.map(x => `<li>${x}</li>`).join('')}</ul>` : ig ? '' : a ? '<a href="#usta" data-a="tab" data-id="gorunus">Əlaqə məlumatını əlavə et</a>' : '<a href="#mesajlar">Ustaya yaz</a>'}</div><div class="by"><span>© 2026 mehfam</span><a href="#mexfilik">Məxfilik siyasəti</a><a href="#sertifikat">Sertifikatı yoxla</a></div></div>`;
   if (B.demo) {
     const d = $('#demo'), ro = B.role(); d.hidden = false;
     d.innerHTML = `<div class="wrap"><span><b>Sınaq rejimi.</b> Məhsullar nümunədir, yazdıqlarınız yalnız bu brauzerdə qalır.</span><button class="rs" data-a="reset">Sıfırla</button><span class="seg"><button data-a="role" data-id="guest" aria-pressed="${ro !== 'admin'}">Müştəri</button><button data-a="role" data-id="admin" aria-pressed="${ro === 'admin'}">Usta</button></span></div>`;
@@ -134,7 +150,7 @@ function render() {
   const act = document.activeElement, fid = main.contains(act) && act.id, sel = fid && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd] : null;
   if (shown === key) main.querySelectorAll('input[id],textarea[id],select[id]').forEach(e => { if (/checkbox|radio/.test(e.type) ? e.checked !== e.defaultChecked : e.tagName === 'SELECT' ? !e.selectedOptions[0]?.defaultSelected : e.value !== e.defaultValue) keep[e.id] = /checkbox|radio/.test(e.type) ? e.checked : e.value; });
   chrome();
-  main.innerHTML = { home, kataloq, sifarisler, mesajlar, hesab, usta }[r]();
+  main.innerHTML = { home, kataloq, sifarisler, mesajlar, hesab, usta, mexfilik, sertifikat }[r]();
   for (const [k, v] of Object.entries(keep)) { const e = document.getElementById(k); if (e) typeof v === 'boolean' ? e.checked = v : e.value = v; }
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus({ preventScroll: true }); try { sel && e.setSelectionRange(...sel); } catch {} } }
   if (r === 'kataloq') mountBook();
@@ -144,24 +160,25 @@ function render() {
   lastRoute = r; shown = key;
 }
 let lastRoute = '';
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); });
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); certLoad(); render(); });
 
 /* ---------- Məhsullar ---------- */
-const pic = (w, x = '') => { const i = w.images?.[0]; return i ? `<img src="${src(i.url)}" alt="${esc(w.name)}" class="${i.png ? 'png' : ''}" ${x} draggable="false">` : ''; };
+const nm = w => w[`name_${getLang()}`] || w.name, ds = w => w[`desc_${getLang()}`] || w.desc;
+const pic = (w, x = '') => { const i = w.images?.[0]; return i ? `<img src="${src(i.url)}" alt="${esc(nm(w))}" class="${i.png ? 'png' : ''}" ${x} draggable="false">` : ''; };
 const liked = id => !!S.me?.likes?.includes(id);
-const heart = w => S.user?.admin ? '' : `<button class="ic like" data-a="like" data-id="${esc(w.id)}" aria-pressed="${liked(w.id)}" aria-label="Bəyən: ${esc(w.name)}">${ico('heart')}</button>`;
+const heart = w => S.user?.admin ? '' : `<button class="ic like" data-a="like" data-id="${esc(w.id)}" aria-pressed="${liked(w.id)}" aria-label="Bəyən: ${esc(nm(w))}">${ico('heart')}</button>`;
 const spec = w => `<dl class="sp2">${[['Material', w.material], ['Daş', w.stone], ['Çəki', w.weight], ['Ölçü', w.sizes]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`;
 const mainBtn = w => S.user?.admin ? `<button class="b1" data-a="edit" data-id="${esc(w.id)}">Dəyiş</button>` : `<button class="b1" data-a="order" data-id="${esc(w.id)}">Sifariş ver</button>`;
 
 function home() {
   const s = S.site, a = S.user?.admin, P = S.works.filter(w => w.portfolio && w.published);
-  return `<section class="hero on-cover"><div class="tx">${s.logo?.url ? `<h1 style="margin:0"><img class="lockup" src="${src(s.logo.url)}" alt="${esc(s.name)}"></h1>` : `<h1>${esc(s.name)}</h1>`}<p>${esc(s.intro)}</p><div class="row"><a class="b1" href="#kataloq">Kataloqu vərəqlə</a>${a ? '<a class="b2" href="#usta" data-a="tab" data-id="gorunus">Görünüşü dəyiş</a>' : '<button class="b2" data-a="custom">Fərdi sifariş</button>'}</div></div><div class="shot"><img src="${heroSrc()}" alt="${esc(s.name)}"></div></section>
+  return `<section class="hero on-cover"><div class="tx">${s.logo?.url ? `<h1 style="margin:0"><img class="lockup" src="${src(s.logo.url)}" alt="${esc(s.name)}"></h1>` : `<h1>${esc(s.name)}</h1>`}<p>${esc(s.intro)}</p><div class="row"><a class="b1" href="#kataloq">Kataloqu vərəqlə</a>${a ? '<a class="b2" href="#usta" data-a="tab" data-id="gorunus">Görünüşü dəyiş</a>' : '<button class="b2" data-a="custom">Fərdi sifariş</button>'}</div></div>${show()}</section>
   <section class="sec"><div class="wrap row sp"><h2>Portfolio</h2><div class="row">${a ? '<button class="b2" data-a="new">Məhsul əlavə et</button>' : ''}<button class="ic" data-a="port" data-id="-1" aria-label="Əvvəlki məhsullar">${ico('l')}</button><button class="ic" data-a="port" data-id="1" aria-label="Növbəti məhsullar">${ico('r')}</button></div></div>
-  ${P.length ? `<div class="port" tabindex="0" aria-label="Portfolio">${P.map(w => `<button data-a="view" data-id="${esc(w.id)}">${pic(w)}<span>${esc(w.name)}</span></button>`).join('')}</div>` : `<div class="wrap"><div class="empty" style="margin-top:22px"><p>Portfolioda hələ məhsul yoxdur.</p></div></div>`}</section>
+  ${P.length ? `<div class="port" tabindex="0" aria-label="Portfolio">${P.map(w => `<button data-a="view" data-id="${esc(w.id)}">${pic(w)}<span>${esc(nm(w))}</span></button>`).join('')}</div>` : `<div class="wrap"><div class="empty" style="margin-top:22px"><p>Portfolioda hələ məhsul yoxdur.</p></div></div>`}</section>
   <section class="road"><div class="wrap"><h2>Sifariş necə gedir</h2><div class="way"><svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M50 18C100 18 100 42 150 42S200 18 250 18S300 42 350 42"/></svg><ol>${[['heart', 'Seçin', 'Kataloqdan və ya öz fikriniz'], ['bag', 'Sifariş verin', 'Ölçü və istəkləriniz'], ['chat', 'Razılaşın', 'Qiymət və təhvil tarixi'], ['gem', 'Təhvil alın', 'Hazır məhsul']].map(x => `<li><i>${ico(x[0])}</i><b>${x[1]}</b><span>${x[2]}</span></li>`).join('')}</ol></div></div></section>`;
 }
 
-const shownWorks = () => { const q = S.q.toLocaleLowerCase('az'); return S.works.filter(w => w.catalog && w.published && (!S.cat || w.cat === S.cat) && (!S.only || liked(w.id)) && (!q || [w.name, w.material, w.stone, w.desc].join(' ').toLocaleLowerCase('az').includes(q))); };
+const shownWorks = () => { const q = S.q.toLocaleLowerCase('az'); return S.works.filter(w => w.catalog && w.published && (!S.cat || w.cat === S.cat) && (!S.only || liked(w.id)) && (!q || [w.name, w.name_en, w.name_ru, w.material, w.stone, w.desc].join(' ').toLocaleLowerCase('az').includes(q))); };
 function kataloq() {
   const used = [...new Set([...cats(), ...S.works.map(w => w.cat)])].filter(c => S.works.some(w => w.catalog && w.published && w.cat === c)), W = shownWorks(), a = S.user?.admin;
   return `<section class="wrap" style="padding-top:28px"><div class="row sp"><h1 style="font-size:clamp(32px,4vw,46px)">${esc(S.site.albumTitle)}</h1>${a ? '<button class="b1" data-a="new">Məhsul əlavə et</button>' : '<button class="b2" data-a="custom">Fərdi sifariş</button>'}</div>
@@ -169,7 +186,7 @@ function kataloq() {
   <input id="q" type="search" placeholder="Ad, material, daş" aria-label="Kataloqda axtar" value="${esc(S.q)}"><span class="seg"><button data-a="mode" data-id="album" aria-pressed="${S.mode === 'album'}">Albom</button><button data-a="mode" data-id="list" aria-pressed="${S.mode === 'list'}">Siyahı</button></span></div></section>
   ${!W.length ? `<div class="wrap" style="padding-bottom:60px"><div class="empty"><p>${S.only ? 'Hələ heç nə bəyənməmisiniz. Məhsulun yanındakı ürəyə basın.' : S.q || S.cat ? 'Bu seçimə uyğun məhsul yoxdur.' : 'Kataloq hələ boşdur.'}</p><button class="b2" data-a="cat" data-id="">Bütün məhsulları göstər</button></div></div>`
     : S.mode === 'album' ? `<section class="desk"><div class="book" tabindex="0" role="region" aria-label="Albom. Sol və sağ oxla vərəqləyin"></div><div class="turn"><button class="ic" data-a="turn" data-id="-1" aria-label="Əvvəlki səhifə">${ico('l')}</button><span id="pn"></span><button class="ic" data-a="turn" data-id="1" aria-label="Növbəti səhifə">${ico('r')}</button></div></section>`
-      : `<section class="wrap" style="padding-bottom:60px"><div class="grid">${W.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}</button><div class="inf"><div><h3>${esc(w.name)}</h3><p class="hint">${esc(w.material)}</p><p class="pr" style="white-space:normal">${esc(money(w.price))}</p></div>${heart(w)}</div></article>`).join('')}</div></section>`}`;
+      : `<section class="wrap" style="padding-bottom:60px"><div class="grid">${W.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}</button><div class="inf"><div><h3>${esc(nm(w))}</h3><p class="hint">${esc(w.material)}</p><p class="pr" style="white-space:normal">${esc(money(w.price))}</p></div>${heart(w)}</div></article>`).join('')}</div></section>`}`;
 }
 
 /* Vərəqlənən albom */
@@ -179,9 +196,9 @@ function mountBook() {
   const W = shownWorks(), s = S.site, P = [{ hard: 1, h: `<div class="cov">${s.logo?.url ? `<img src="${src(s.logo.url)}" alt="${esc(s.name)}" draggable="false">` : `<p>${esc(s.name)}</p>`}<h2 style="font-size:30px">${esc(s.albumTitle)}</h2></div>` }];
   const pr = w => `<span class="pr">${esc(money(w.price))}</span>`;
   for (const w of W) {
-    const photo = `<button class="ph" data-a="view" data-id="${esc(w.id)}" aria-label="${esc(w.name)}: ətraflı bax">${pic(w)}</button>`;
-    if (s.layout === 'spread') { P.push({ h: photo }, { h: `<div class="inf full"><h3>${esc(w.name)}</h3><p>${esc(w.desc)}</p>${spec(w)}${pr(w)}<div class="row">${mainBtn(w)}${heart(w)}</div></div>` }); }
-    else P.push({ h: photo + `<div class="inf"><div class="row sp"><h3>${esc(w.name)}</h3>${heart(w)}</div>${spec(w)}<div class="row sp">${pr(w)}${mainBtn(w)}</div></div>` });
+    const photo = `<button class="ph" data-a="view" data-id="${esc(w.id)}" aria-label="${esc(nm(w))}: ətraflı bax">${pic(w)}</button>`;
+    if (s.layout === 'spread') { P.push({ h: photo }, { h: `<div class="inf full"><h3>${esc(nm(w))}</h3><p>${esc(ds(w))}</p>${spec(w)}${pr(w)}<div class="row">${mainBtn(w)}${heart(w)}</div></div>` }); }
+    else P.push({ h: photo + `<div class="inf"><div class="row sp"><h3>${esc(nm(w))}</h3>${heart(w)}</div>${spec(w)}<div class="row sp">${pr(w)}${mainBtn(w)}</div></div>` });
   }
   if (P.length % 2 === 0) P.push({ h: '' });
   P.push({ hard: 1, h: `<div class="cov"><p>${esc(s.name)}</p>${S.user?.admin ? '' : '<button class="b2" data-a="custom">Fərdi sifariş</button>'}</div>` });
@@ -217,7 +234,7 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
 
 function viewWork(id) {
   const w = S.works.find(x => x.id === id); if (!w) return;
-  open(`<div class="dl">${head(esc(w.name))}<div class="big">${(w.images || []).map(i => `<img src="${src(i.url)}" alt="${esc(w.name)}">`).join('')}</div>${w.desc ? `<p>${esc(w.desc)}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
+  open(`<div class="dl">${head(esc(nm(w)))}<div class="big">${(w.images || []).map(i => `<img src="${src(i.url)}" alt="${esc(nm(w))}">`).join('')}</div>${ds(w) ? `<p>${esc(ds(w))}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
   dlg.dataset.k = 'view:' + id;
 }
 
@@ -229,7 +246,7 @@ function loginDialog(phone) {
     <div class="logins">${L.google ? '<button type="button" class="b2" data-a="with" data-id="google">Google (Gmail) ilə davam et</button>' : ''}${L.facebook ? '<button type="button" class="b2" data-a="with" data-id="facebook">Facebook ilə davam et</button>' : ''}</div>
     ${L.phone ? `<div class="or">telefonla</div><div class="row">${field('Telefon nömrəsi', 'lphone', '', 'type="tel" autocomplete="tel" placeholder="+994 50 000 00 00"').replace('class="f"', 'class="f" style="flex:1 1 200px"')}<button type="button" class="b2" style="align-self:end" data-a="with" data-id="phone">SMS göndər</button></div>` : ''}
     ${L.email ? `<div class="or">e-poçtla</div><div class="two">${field('E-poçt', 'lmail', '', 'type="email" autocomplete="email"')}${B.demo ? '' : field('Şifrə', 'lpass', '', 'type="password" autocomplete="current-password" minlength="6"')}</div><div class="row"><button type="button" class="b1" data-a="with" data-id="register">Qeydiyyatdan keç</button>${B.demo ? '' : '<button type="button" class="b2" data-a="with" data-id="email">Daxil ol</button><button type="button" class="b3" data-a="forgot">Şifrəni unutdum</button>'}</div>` : ''}
-    <p class="hint">${ig}${B.demo ? ' Sınaq rejimində real giriş açılmır, hesab bu brauzerdə yaranır.' : ''}</p><p class="err"></p></form>`);
+    <p class="hint"><span>Davam etməklə qəbul edirsiniz:</span> <a href="#mexfilik">Məxfilik siyasəti</a></p><p class="hint">${ig}${B.demo ? ' Sınaq rejimində real giriş açılmır, hesab bu brauzerdə yaranır.' : ''}</p><p class="err"></p></form>`);
   dlg.dataset.k = 'login'; if (phone) dlg.dataset.phone = phone;
   dlg.onclose = () => { if (!dlg.open && !S.user) after = null; };
 }
@@ -246,7 +263,7 @@ let sig;
 function signDialog() {
   const m = { ...S.user, ...S.me };
   open(`<form id="fsign">${head('Müqavilə')}<p>Sifariş verməzdən əvvəl müqaviləni oxuyub imzalayın. Bir nüsxəsi hesabınızda qalır.</p><div class="two">${field('Ad və soyad', 'sname', m.name, 'required autocomplete="name"')}${field('Telefon', 'sphone', m.phone, 'type="tel" required autocomplete="tel" placeholder="+994 50 000 00 00"')}${field('E-poçt (istəyə bağlı)', 'smail', m.email, 'type="email" autocomplete="email"')}${field('Instagram və ya Facebook (istəyə bağlı)', 'ssoc', m.social)}</div>
-  <div class="paper" tabindex="0" id="ctext">${esc(contractText(m.name))}</div><div class="f"><span>İmzanız</span><canvas class="sig" id="sig" aria-label="Barmaqla və ya siçanla imzalayın"></canvas><div><button type="button" class="b3" data-a="sigclear" style="padding-left:0">İmzanı təmizlə</button></div></div>
+  ${getLang() === 'az' ? '' : '<p class="hint">Müqavilənin mətni Azərbaycan dilindədir.</p>'}<div class="paper" data-raw tabindex="0" id="ctext">${esc(contractText(m.name))}</div><div class="f"><span>İmzanız</span><canvas class="sig" id="sig" aria-label="Barmaqla və ya siçanla imzalayın"></canvas><div><button type="button" class="b3" data-a="sigclear" style="padding-left:0">İmzanı təmizlə</button></div></div>
   <label class="ck"><input type="checkbox" id="sok" required><span>Müqaviləni oxudum və şərtləri qəbul edirəm.</span></label><p class="err"></p><footer><button type="button" class="b2" data-a="close">Sonra</button><button class="b1">İmzala</button></footer></form>`);
   dlg.dataset.k = 'sign'; dlg.onclose = () => { if (!dlg.open) after = null; };
   $('#sname').oninput = e => $('#ctext').textContent = contractText(e.target.value.trim());
@@ -264,13 +281,13 @@ async function saveSign(f) {
 }
 function viewContract(id) {
   const c = S.contracts.find(x => x.id === id); if (!c) return;
-  open(`<div class="dl">${head('Müqavilə')}<div class="paper" style="max-height:52vh">${esc(c.text)}</div><p>İmzaladı: <b>${esc(c.name)}</b>, ${clock(c.at)}</p>${/^data:image\/png;base64,/.test(c.sign) ? `<img src="${esc(c.sign)}" alt="İmza" style="max-height:110px;object-fit:contain;object-position:left">` : ''}${B.demo ? '' : '<footer><button class="b2" data-a="print">Çap et və ya PDF saxla</button></footer>'}</div>`);
+  open(`<div class="dl">${head('Müqavilə')}<div class="paper" data-raw style="max-height:52vh">${esc(c.text)}</div><p>İmzaladı: <b>${esc(c.name)}</b>, ${clock(c.at)}</p>${/^data:image\/png;base64,/.test(c.sign) ? `<img src="${esc(c.sign)}" alt="İmza" style="max-height:110px;object-fit:contain;object-position:left">` : ''}${B.demo ? '' : '<footer><button class="b2" data-a="print">Çap et və ya PDF saxla</button></footer>'}</div>`);
 }
 
 /* ---------- Sifarişlər ---------- */
 function orderDialog(id) {
   const w = S.works.find(x => x.id === id);
-  open(`<form id="forder" data-id="${esc(id || '')}">${head(w ? 'Sifariş ver' : 'Fərdi sifariş')}${w ? `<p><b>${esc(w.name)}</b>, ${esc(w.material)}. ${esc(money(w.price))}</p>` : '<p>Nə istədiyinizi yazın, varsa şəkil əlavə edin. Usta qiymət və tarix təklif edəcək.</p>'}
+  open(`<form id="forder" data-id="${esc(id || '')}">${head(w ? 'Sifariş ver' : 'Fərdi sifariş')}${w ? `<p><b>${esc(nm(w))}</b>, <span>${esc(w.material)}</span>, <span>${esc(money(w.price))}</span></p>` : '<p>Nə istədiyinizi yazın, varsa şəkil əlavə edin. Usta qiymət və tarix təklif edəcək.</p>'}
   ${w ? '' : field('Nə hazırlansın', 'oname', '', 'required placeholder="Məsələn, iki daşlı sırğa"')}<div class="two">${field('Ölçü', 'osize', '', `placeholder="${esc(w?.sizes || 'Məsələn, 17 mm')}"`)}${field('Say', 'oqty', '1', 'type="number" min="1" max="99" required')}</div>
   <p class="hint">Üzük ölçüsü üçün sizə uyğun üzüyün daxili diametrini millimetrlə ölçün. Bilmirsinizsə, boş saxlayın.</p>
   ${area('İstəkləriniz', 'owish', '', w ? 'placeholder="Material, daş, həkk olunacaq yazı"' : 'required placeholder="Material, daş, həkk olunacaq yazı, təxmini büdcə"')}${dfield('Təhvil tarixi, nə vaxta lazımdır (istəyə bağlı)', 'owant')}
@@ -289,13 +306,65 @@ async function sendOrder(f) {
 function orderRow(o) {
   const a = S.user.admin, info = [['Müştəri', a && o.name], ['Ölçü', o.size], ['Say', o.qty], ['İstək', o.wish], ['Lazım olduğu tarix', dateText(o.want)], ['Razılaşma qiyməti', o.price && money(o.price)], ['Təhvil tarixi', dateText(o.due)]].filter(x => x[1]), id = esc(o.id);
   const next = { accepted: ['making', 'Hazırlamağa başla'], making: ['ready', 'Hazırdır'], ready: ['done', 'Təhvil verildi'] }[o.status], live = !['done', 'canceled'].includes(o.status);
-  return `<article class="it">${o.img ? `<img src="${src(o.img)}" alt="">` : '<span class="no"></span>'}<div><div class="row"><h3>${esc(o.workName)}</h3><span class="st ${esc(o.status)}">${STATUS[o.status] || ''}</span></div><p class="hint">${day(o.at)}</p><dl class="sp2" style="margin-top:8px">${info.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
+  return `<article class="it">${o.img ? `<img src="${src(o.img)}" alt="">` : '<span class="no"></span>'}<div><div class="row"><h3>${esc(nm(S.works.find(w => w.id === o.workId && w.name === o.workName) || { name: o.workName }))}</h3><span class="st ${esc(o.status)}">${STATUS[o.status] || ''}</span></div><p class="hint">${day(o.at)}</p><dl class="sp2" style="margin-top:8px">${info.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
   ${a && ['new', 'offer', 'accepted'].includes(o.status) ? `<div class="deal">${field('Qiymət, AZN', 'p_' + id, o.price, 'inputmode="decimal"')}${dfield('Təhvil tarixi', 'd_' + id, o.due || o.want)}<button class="b1" data-a="offer" data-id="${id}">${o.status === 'new' ? 'Təklif göndər' : 'Təklifi yenilə'}</button></div>` : ''}</div>
-  <div class="acts">${!a && o.status === 'offer' ? `<button class="b1" data-a="accept" data-id="${id}">Şərtlərlə razıyam</button>` : ''}${a && next ? `<button class="b1" data-a="st" data-id="${id}" data-v="${next[0]}">${next[1]}</button>` : ''}<button class="b2" data-a="talk" data-id="${esc(o.uid)}">Yaz</button>${live && (a || ['new', 'offer'].includes(o.status)) ? `<button class="b3" data-a="cancel" data-id="${id}">Ləğv et</button>` : ''}${a && !live ? `<button class="b3" data-a="delorder" data-id="${id}">Sil</button>` : ''}</div></article>`;
+  <div class="acts">${!a && o.status === 'offer' ? `<button class="b1" data-a="accept" data-id="${id}">Şərtlərlə razıyam</button>` : ''}${a && next ? `<button class="b1" data-a="st" data-id="${id}" data-v="${next[0]}">${next[1]}</button>` : ''}${o.cert ? `<button class="b1" data-a="cert" data-id="${esc(o.cert)}">Sertifikat</button>` : a && ['ready', 'done'].includes(o.status) ? `<button class="${o.status === 'done' ? 'b1' : 'b2'}" data-a="certnew" data-id="${id}">Sertifikat ver</button>` : ''}<button class="b2" data-a="talk" data-id="${esc(o.uid)}">Yaz</button>${live && (a || ['new', 'offer'].includes(o.status)) ? `<button class="b3" data-a="cancel" data-id="${id}">Ləğv et</button>` : ''}${a && !live ? `<button class="b3" data-a="delorder" data-id="${id}">Sil</button>` : ''}</div></article>`;
 }
 function sifarisler() {
   const t = '<h1 style="font-size:clamp(32px,4vw,46px);margin-bottom:20px">Sifarişlər</h1>';
   return `<section class="wrap sec" style="padding-top:28px">${t}${!S.user ? `<div class="empty"><p>Sifarişlərinizi görmək üçün daxil olun.</p><button class="b1" data-a="login">Daxil ol</button></div>` : S.orders.length ? `<div class="list">${S.orders.map(orderRow).join('')}</div>` : `<div class="empty"><p>${S.user.admin ? 'Hələ sifariş gəlməyib.' : 'Hələ sifarişiniz yoxdur.'}</p><a class="b1" href="#kataloq">Kataloqa bax</a></div>`}</section>`;
+}
+
+/* ---------- Sertifikat ----------
+   Nömrəni təxmin etmək olmur. Açıq yoxlamada yalnız məhsulun məlumatı görünür, müştərinin adı yalnız öz sifarişindən çap olunur. */
+const certNo = v => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^(ZB\d\d)([0-9A-Z]{8})$/, '$1-$2');
+const certUrl = id => (B.demo ? 'https://ziba-jeweler.web.app/' : location.href.split('#')[0]) + '#sertifikat-' + id;
+function qr(text) { try { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR"><path fill="#fff" d="M-2-2h${n + 4}v${n + 4}h-${n + 4}z"/><path fill="#111" d="${d}"/></svg>`; } catch { return ''; } }
+function certCard(c, owner) {
+  const s = S.site, rows = [['Məhsul', nm(c)], ['Material', c.material], ['Daş', c.stone], ['Çəki', c.weight], ['Ölçü', c.sizes], ['Müştəri', owner], ['Verilmə tarixi', day(c.at)]].filter(x => x[1]);
+  return `<section class="cert ${c.revoked ? 'off' : ''}"><div class="in">${s.logo?.url ? `<img class="lg" src="${src(s.logo.url)}" alt="${esc(s.name)}">` : `<h3>${esc(s.name)}</h3>`}<h2>Orijinallıq sertifikatı</h2><p>Bu məhsulun ${esc(s.name)} tərəfindən hazırlandığını rəsmi olaraq təsdiq edirik.</p>
+  <div class="cb">${c.img ? `<img src="${src(c.img)}" alt="">` : ''}<dl>${rows.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl></div>
+  <div class="cf"><div><span>Sertifikat nömrəsi</span><b>${esc(c.id)}</b></div><div class="line"><span>Usta imzası</span></div>${qr(certUrl(c.id))}</div><small>Bu sertifikat məhsulu hazırlayanın təsdiqidir. Dövlət əyar damğasını və daşın laboratoriya hesabatını əvəz etmir.</small></div></section>`;
+}
+let certSub = null;
+function certLoad() {
+  const id = /^#sertifikat-/.test(location.hash) ? certNo(location.hash.slice(12)) : ''; if (id === S.certId && certSub) return;
+  certSub?.(); certSub = null; Object.assign(S, { certId: id, cert: undefined }); if (!id) return;
+  certSub = B.watch('certs/' + id, null, d => { S.cert = d; render(); }, e => { bad(e); S.cert = null; render(); });
+}
+function sertifikat() {
+  const c = S.cert, id = S.certId;
+  return `<section class="wrap sec narrow" style="padding-top:28px"><h1 style="font-size:clamp(32px,4vw,46px)">Sertifikatı yoxla</h1><p style="margin:12px 0 18px;max-width:60ch">Sertifikatın üzərindəki nömrəni yazın. Nömrə bazada varsa, məhsulun məlumatı açılacaq.</p><form id="fcheck" class="row" style="align-items:end">${field('Sertifikat nömrəsi', 'cno', id, 'placeholder="ZB26-XXXXXXXX" autocomplete="off" autocapitalize="characters" required').replace('class="f"', 'class="f" style="flex:1 1 220px;max-width:340px"')}<button class="b1">Yoxla</button></form>
+  ${!id ? '' : c === undefined ? '<p class="hint" style="margin-top:24px">Yoxlanır…</p>' : !c ? '<div class="empty" style="margin-top:24px"><p>Bu nömrə ilə sertifikat tapılmadı. Nömrəni yenidən yoxlayın və ya ustaya yazın.</p></div>' : `<p class="verdict ${c.revoked ? 'no' : ''}">${ico('seal')}<b>${c.revoked ? 'Bu sertifikat ləğv edilib' : 'Bu sertifikat etibarlıdır'}</b></p>${certCard(c)}`}</section>`;
+}
+function certOpen(id) {
+  const o = S.orders.find(x => x.cert === id); let off = null, first = true;
+  off = B.watch('certs/' + id, null, c => {
+    if (!first) return; first = false; setTimeout(() => off?.()); if (!c) return toast('Bu nömrə ilə sertifikat tapılmadı. Nömrəni yenidən yoxlayın və ya ustaya yazın.');
+    if (dlg.dataset.k === 'cert:' + id && dlg.open) return;
+    open(`<div class="dl">${head('Sertifikat')}${certCard(c, o?.name)}<footer><a class="b2" href="#sertifikat-${esc(id)}">Sertifikatı yoxla</a>${B.demo ? '' : '<button class="b1" data-a="print">Çap et və ya PDF saxla</button>'}</footer></div>`, true); dlg.dataset.k = 'cert:' + id;
+  }, bad);
+}
+function certDialog(oid) {
+  const o = S.orders.find(x => x.id === oid), w = S.works.find(x => x.id === o?.workId) || {};
+  open(`<form id="fcert" data-id="${esc(oid || '')}">${head('Yeni sertifikat')}<p>Yalnız dəqiq bildiyiniz məlumatı yazın. Sertifikat verildikdən sonra dəyişdirilmir, yalnız ləğv edilir.</p>${field('Məhsul', 'k_name', o?.workName, 'required')}<div class="two">${field('Material', 'k_material', w.material, 'required placeholder="Sarı qızıl, 585 əyar"')}${field('Daş', 'k_stone', w.stone)}${field('Çəki', 'k_weight', w.weight, 'placeholder="3,8 q"')}${field('Ölçü', 'k_sizes', o?.size)}</div><label class="f"><span>Şəkil (istəyə bağlı)</span><input type="file" id="k_file" accept="image/*"></label><p class="err"></p><footer><button type="button" class="b2" data-a="close">İmtina</button><button class="b1">Sertifikat ver</button></footer></form>`);
+  dlg.dataset.k = 'certnew';
+}
+async function saveCert(f) {
+  const o = S.orders.find(x => x.id === f.dataset.id), w = S.works.find(x => x.id === o?.workId), file = $('#k_file').files[0], C = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const id = `ZB${String(new Date().getFullYear()).slice(2)}-` + [...crypto.getRandomValues(new Uint8Array(8))].map(x => C[x % 32]).join(''), d = { at: Date.now(), revoked: false };
+  for (const k of ['name', 'material', 'stone', 'weight', 'sizes']) d[k] = val('k_' + k);
+  if (w && w.name === d.name) for (const k of ['name_en', 'name_ru']) d[k] = w[k] || '';
+  d.img = file ? (await B.put('works/' + uid(), await shrink(file, 1000))).url : w?.images?.[0]?.url || '';
+  await B.set('certs/' + id, d);
+  if (o) { await B.set('orders/' + o.id, { cert: id }); await say(o.uid, `Məhsulunuzun sertifikatı hazırdır: ${id}. "Sifarişlər" bölməsində açıb çap edə bilərsiniz.`); }
+  dlg.close(); toast('Sertifikat verildi'); certOpen(id);
+}
+
+/* ---------- Məxfilik siyasəti ---------- */
+function mexfilik() {
+  const [t, lead, parts, upd] = POLICY[getLang()](esc(S.site.name));
+  return `<article class="wrap sec narrow policy" data-raw style="padding-top:28px"><h1 style="font-size:clamp(32px,4vw,46px)">${t}</h1><p class="hint">${upd}: ${POLICY_DATE}</p><p>${lead}</p>${parts.map(([h, p]) => `<h2>${h}</h2>${p.length > 1 ? `<ul>${p.map(x => `<li>${x}</li>`).join('')}</ul>` : `<p>${p[0]}</p>`}`).join('')}</article>`;
 }
 
 /* ---------- Mesajlar ---------- */
@@ -308,11 +377,13 @@ async function say(peer, text, file = null, work = null) {
 let marking = 0;
 function markRead() { const c = S.chats.find(x => x.id === S.peer); if (route() !== 'mesajlar' || !c || !unread(c) || document.hidden || marking === c.lastAt) return; marking = c.lastAt; B.set('chats/' + c.id, { [S.user.admin ? 'readA' : 'readU']: Date.now() }).catch(() => {}); }
 addEventListener('visibilitychange', markRead);
+// Saytın özünün yazdığı mesajlar baxanın dilində görünür, insanların yazdığı olduğu kimi qalır
+const sys = t => /^(Sifariş verdim: |Razıyam: |Bu məhsul haqqında sualım var\.$|Məhsulunuzun sertifikatı hazırdır: )|Razısınızsa, "Sifarişlər" bölməsində təsdiqləyin\.$/.test(t) ? tr(t) : t;
 function bubble(m) {
   const me = m.from === (S.user.admin ? 'a' : 'u'), f = m.file, u = f && src(f.url);
   return `<div class="ms ${me ? 'me on-cover' : ''}">${m.work ? `<button class="fl" data-a="view" data-id="${esc(m.work.id)}"><img src="${src(m.work.img)}" alt="" style="width:52px;height:60px;object-fit:cover;margin:0">${esc(m.work.name)}</button>` : ''}
   ${f ? /^image\//.test(f.type) ? `<button data-a="pic" data-id="${esc(m.id)}" aria-label="Şəkli böyüt"><img src="${u}" alt="${esc(f.name)}"></button>` : /^video\//.test(f.type) ? `<video src="${u}" controls playsinline preload="metadata"></video>` : `<a class="fl" href="${u}" target="_blank" rel="noopener">${ico('file').replace('<svg', '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6"')}${esc(f.name)}</a>` : ''}
-  ${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${clock(m.at)}${me ? `<button data-a="delmsg" data-id="${esc(m.id)}">Sil</button>` : ''}</small></div>`;
+  ${m.text ? `<p data-raw>${esc(sys(m.text))}</p>` : ''}<small>${clock(m.at)}${me ? `<button data-a="delmsg" data-id="${esc(m.id)}">Sil</button>` : ''}</small></div>`;
 }
 function mesajlar() {
   const a = S.user?.admin, w = x => `<section class="wrap" style="padding-block:22px"><h1 style="font-size:clamp(30px,4vw,42px);margin-bottom:14px">Mesajlar</h1>${x}</section>`;
@@ -322,7 +393,7 @@ function mesajlar() {
   const conv = !S.peer ? '<div class="msgs"><p class="hint" style="margin:auto">Soldan müştərini seçin.</p></div>' : `<header>${a ? `<button class="ic bk" data-a="back" aria-label="Müştərilərə qayıt">${ico('l')}</button>` : ''}<div><b>${esc(a ? c?.name || us?.name || 'Müştəri' : S.site.name)}</b>${a && us ? `<div class="hint">${esc([us.phone, us.email, us.social].filter(Boolean).join(', '))}</div>` : ''}</div></header>
   <div class="msgs">${S.msgs.length ? S.msgs.map(bubble).join('') : '<p class="hint" style="margin:auto">Hələ mesaj yoxdur. İlk mesajı yazın.</p>'}</div>
   <form class="send" id="fmsg">${S.attach ? `<div class="row sp"><span>${esc(S.attach.name)}${S.attach.p != null ? `, ${Math.round(S.attach.p * 100)}% yükləndi` : ''}</span><button type="button" class="b3" data-a="unattach">Çıxar</button></div>` : ''}<div class="ln"><label class="ic" title="${B.limit.video ? 'Şəkil, PDF və ya video' : 'Şəkil və ya PDF'}" style="cursor:pointer">${ico('clip')}<input type="file" id="mfile" accept="image/*,${B.limit.video ? 'video/*,' : ''}application/pdf" style="position:absolute;width:1px;height:1px;opacity:0" aria-label="${B.limit.video ? 'Şəkil, PDF və ya video' : 'Şəkil və ya PDF'} əlavə et"></label><textarea id="mtext" rows="1" placeholder="Mesaj yazın" aria-label="Mesaj"></textarea><button class="b1" ${sending ? 'disabled' : ''}>Göndər</button></div></form>`;
-  return w(`<div class="chat ${a ? S.peer ? 'open' : '' : 'solo'}">${a ? `<div class="who">${S.chats.map(x => `<button data-a="peer" data-id="${esc(x.id)}" ${x.id === S.peer ? 'aria-current="true"' : ''}><span class="row sp"><b>${esc(x.name || 'Müştəri')}</b>${unread(x) ? '<span class="dot">yeni</span>' : ''}</span><small>${esc(x.last || '')}</small></button>`).join('') || '<p class="hint" style="padding:16px">Hələ yazan olmayıb.</p>'}</div>` : ''}<div class="conv">${conv}</div></div>`);
+  return w(`<div class="chat ${a ? S.peer ? 'open' : '' : 'solo'}">${a ? `<div class="who">${S.chats.map(x => `<button data-a="peer" data-id="${esc(x.id)}" ${x.id === S.peer ? 'aria-current="true"' : ''}><span class="row sp"><b>${esc(x.name || 'Müştəri')}</b>${unread(x) ? '<span class="dot">yeni</span>' : ''}</span><small data-raw>${esc(sys(x.last || ''))}</small></button>`).join('') || '<p class="hint" style="padding:16px">Hələ yazan olmayıb.</p>'}</div>` : ''}<div class="conv">${conv}</div></div>`);
 }
 let sending = false;
 async function sendMsg() {
@@ -342,23 +413,24 @@ function hesab() {
   const m = { ...S.user, ...S.me }, L = S.works.filter(w => liked(w.id));
   return `<section class="wrap sec" style="padding-top:28px"><h1 style="font-size:clamp(32px,4vw,46px);margin-bottom:20px">${esc(m.name || 'Hesab')}</h1><div class="form"><div class="two">${field('Ad və soyad', 'hname', m.name)}${field('Telefon', 'hphone', m.phone, 'type="tel"')}${field('E-poçt', 'hmail', m.email, 'type="email"')}${field('Instagram və ya Facebook', 'hsoc', m.social)}</div><div class="row"><button class="b1" data-a="saveme">Yadda saxla</button><button class="b2" data-a="out">Çıxış</button></div>
   <h3>Müqavilə</h3>${S.contracts.map(c => `<div class="row sp"><span>İmzalanıb: ${day(c.at)}${c.version !== S.site.contractVersion ? ' (köhnə variant)' : ''}</span><button class="b2" data-a="contract" data-id="${esc(c.id)}">Oxu</button></div>`).join('')}${signed() ? '' : '<div><button class="b1" data-a="sign">Müqaviləni imzala</button></div>'}</div>
-  <h3 style="margin:36px 0 14px">Bəyəndiklərim</h3>${L.length ? `<div class="grid">${L.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}</button><div class="inf"><h3>${esc(w.name)}</h3>${heart(w)}</div></article>`).join('')}</div>` : '<p class="hint">Kataloqda ürəyə basdığınız məhsullar burada yığılır.</p>'}</section>`;
+  <h3 style="margin:36px 0 14px">Bəyəndiklərim</h3>${L.length ? `<div class="grid">${L.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}</button><div class="inf"><h3>${esc(nm(w))}</h3>${heart(w)}</div></article>`).join('')}</div>` : '<p class="hint">Kataloqda ürəyə basdığınız məhsullar burada yığılır.</p>'}</section>`;
 }
 
 /* ---------- Usta: idarəetmə ---------- */
 function usta() {
   if (!S.user?.admin) return `<section class="wrap sec"><div class="empty"><p>Bu bölmə yalnız ustaya açıqdır.</p><button class="b1" data-a="login">Usta kimi daxil ol</button></div></section>`;
-  const T = [['eserler', 'Məhsullar'], ['gorunus', 'Görünüş'], ['muqavile', 'Müqavilə'], ['musteriler', 'Müştərilər']], s = S.site;
+  const T = [['eserler', 'Məhsullar'], ['gorunus', 'Görünüş'], ['muqavile', 'Müqavilə'], ['sertifikatlar', 'Sertifikatlar'], ['musteriler', 'Müştərilər']], s = S.site;
   const sw = (n, o, cur, bg) => `<div class="swt">${Object.entries(o).map(([k, v]) => `<label><input type="radio" name="${n}" id="${n}_${esc(v)}" value="${esc(v)}" ${cur === v ? 'checked' : ''}><span>${bg ? `<i style="background:${v}"></i>` : ''}<b style="font-weight:500;${n === 'gfont' ? `font:500 22px ${v}` : ''}">${esc(k)}</b></span></label>`).join('')}</div>`;
   const body = {
     eserler: () => `<div class="row sp" style="margin-bottom:14px"><p class="hint">Sıra kataloqdakı sıradır.</p><button class="b1" data-a="new">Məhsul əlavə et</button></div>${S.works.length ? `<div class="list">${S.works.map((w, i) => { const lk = S.users.filter(u => u.likes?.includes(w.id)).length, id = esc(w.id); return `<article class="it">${pic(w) || '<span class="no"></span>'}<div><h3>${esc(w.name)}</h3><p>${esc([w.material, w.sizes].filter(Boolean).join(', '))}</p><p>${esc(money(w.price))}</p><p class="hint">${[w.published ? '' : 'Gizli', w.portfolio && 'Portfolioda', w.catalog && 'Kataloqda', lk && `${lk} bəyənmə`].filter(Boolean).join(', ')}</p></div><div class="acts"><button class="b2" data-a="edit" data-id="${id}">Dəyiş</button><button class="ic" data-a="mv" data-id="${id}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Yuxarı apar"><span>↑</span></button><button class="ic" data-a="mv" data-id="${id}" data-v="1" ${i < S.works.length - 1 ? '' : 'disabled'} aria-label="Aşağı apar"><span>↓</span></button><button class="b3" data-a="delwork" data-id="${id}">Sil</button></div></article>`; }).join('')}</div>` : '<div class="empty"><p>Hələ məhsul yoxdur. İlk şəkli əlavə edin.</p></div>'}`,
-    gorunus: () => `<form class="form" id="fsite">${field('Saytın adı', 'gname', s.name, 'required')}${area('Ana səhifədəki qısa mətn', 'gintro', s.intro)}<div class="f"><span>Ana səhifənin böyük şəkli</span><div class="row"><img src="${heroSrc()}" alt="" style="width:120px;height:90px;object-fit:cover"><label class="b2" style="cursor:pointer">Şəkli dəyiş<input type="file" id="ghero" accept="image/*" hidden></label></div></div>
+    gorunus: () => `<form class="form" id="fsite">${field('Saytın adı', 'gname', s.name, 'required')}${area('Ana səhifədəki qısa mətn', 'gintro', s.intro)}<p class="hint">Ana səhifədə portfoliodakı məhsulların şəkilləri növbə ilə görünür.</p>
       <div class="f"><span>Loqo (şəffaf fonlu PNG)</span><div class="row"><span style="background:var(--deep);padding:10px 16px;display:block"><img id="glogoimg" src="${src(s.logo?.url)}" alt="" style="height:70px;width:auto"></span><label class="b2" style="cursor:pointer">Loqonu dəyiş<input type="file" id="glogo" accept="image/png,image/webp" hidden></label></div></div>
       <h3>Rəng</h3><div class="f"><span>Sayt ilk açılanda hansı modda olsun</span>${sw('gmode', Object.fromEntries(Object.entries(MODES).map(([k, m]) => [m.name, k])), s.mode)}</div><p class="hint">Müştəri yuxarıdakı üç rəngli düymə ilə özü də dəyişə bilir.</p>
       <h3>Növlər</h3>${area('Məhsul növləri, hər sətirdə biri', 'gcats', cats().join('\n'), 'style="min-height:190px"')}
       <h3>Albom</h3>${field('Albomun adı', 'galbum', s.albumTitle, 'required')}<div class="f"><span>Vərəqin rəngi</span>${sw('gpaper', PAPERS, s.paper, 1)}</div><div class="f"><span>Səhifə düzülüşü</span>${sw('glayout', { 'Hər səhifədə bir məhsul': 'card', 'Solda şəkil, sağda məlumat': 'spread' }, s.layout)}</div><div class="f"><span>Başlıq şrifti</span>${sw('gfont', FONTS, s.font)}</div>
       <h3>Haqqında və əlaqə</h3>${area('Haqqında', 'gabout', s.about)}<div class="two">${field('Telefon', 'gphone', s.phone, 'type="tel"')}${field('E-poçt', 'gmail', s.email, 'type="email"')}${field('Instagram', 'ginsta', s.instagram, 'placeholder="@ad və ya keçid"')}${field('Facebook', 'gface', s.facebook)}</div>${field('Ünvan', 'gaddr', s.address)}<div><button class="b1">Yadda saxla</button></div></form>`,
     muqavile: () => `<form class="form" id="fcon">${field('Satıcının tam adı, VÖEN və ünvanı', 'cseller', s.seller, 'placeholder="Müqavilədə {satıcı} yerinə yazılır"')}${area('Müqavilənin mətni', 'ctextarea', s.contract, 'style="min-height:380px" required')}<p class="hint">{satıcı}, {müştəri} və {tarix} avtomatik doldurulur. Mətni dəyişsəniz, müştərilər növbəti sifarişdən əvvəl yeni variantı imzalayır. Köhnə imzalar olduğu kimi qalır.</p><div><button class="b1">Yadda saxla</button></div></form><h3 style="margin:36px 0 10px">İmzalanmış müqavilələr</h3><div class="list">${S.contracts.map(c => `<div class="row sp" style="padding:12px 0;border-bottom:1px solid var(--line)"><span><b>${esc(c.name)}</b>, ${day(c.at)}</span><button class="b2" data-a="contract" data-id="${esc(c.id)}">Oxu</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Hələ yoxdur.</p>'}</div>`,
+    sertifikatlar: () => `<div class="row sp" style="margin-bottom:14px"><p class="hint" style="max-width:60ch">Sayta girməmiş satdığınız məhsula da sertifikat verə bilərsiniz.</p><button class="b1" data-a="certnew">Yeni sertifikat</button></div>${S.certs.length ? `<div class="list">${S.certs.map(c => `<article class="it">${c.img ? `<img src="${src(c.img)}" alt="">` : '<span class="no"></span>'}<div><h3>${esc(c.name)}</h3><p>${esc(c.id)}, ${day(c.at)}</p><span class="st ${c.revoked ? 'canceled' : 'done'}">${c.revoked ? 'Ləğv edilib' : 'Etibarlı'}</span></div><div class="acts"><button class="b2" data-a="cert" data-id="${esc(c.id)}">Oxu</button>${c.revoked ? '' : `<button class="b3" data-a="certoff" data-id="${esc(c.id)}">Ləğv et</button>`}</div></article>`).join('')}</div>` : '<div class="empty"><p>Hələ sertifikat verilməyib.</p></div>'}`,
     musteriler: () => `<div class="list">${S.users.map(u => `<div class="row sp" style="padding:14px 0;border-bottom:1px solid var(--line)"><div><b>${esc(u.name || 'Adsız')}</b><p class="hint">${esc([u.phone, u.email, u.social].filter(Boolean).join(', ') || 'Əlaqə məlumatı yazılmayıb')}</p><p class="hint">${S.orders.filter(o => o.uid === u.id).length} sifariş, ${u.likes?.length || 0} bəyənmə</p></div><button class="b2" data-a="talk" data-id="${esc(u.id)}">Yaz</button></div>`).join('') || '<p class="hint" style="padding:12px 0">Hələ qeydiyyatdan keçən yoxdur.</p>'}</div>`
   }[S.tab];
   return `<section class="wrap sec" style="padding-top:28px"><div class="row sp"><h1 style="font-size:clamp(32px,4vw,46px)">İdarə</h1><button class="b2" data-a="out">Çıxış</button></div><div class="tools"><div class="chips">${T.map(t => `<button data-a="tab" data-id="${t[0]}" aria-pressed="${S.tab === t[0]}">${t[1]}</button>`).join('')}</div></div>${body()}</section>`;
@@ -377,7 +449,7 @@ function editDialog(id) {
   ed = { id, w, pics: (w.images || []).map(i => ({ ...i })), gone: [] };
   const ck = (l, k) => `<label class="ck"><input type="checkbox" id="e_${k}" ${w[k] ? 'checked' : ''}><span>${l}</span></label>`;
   open(`<form id="fwork">${head(id ? 'Məhsulu dəyiş' : 'Yeni məhsul')}<div class="f"><span>Şəkillər</span><div class="pics" id="pics"></div><div class="row"><label class="b2" style="cursor:pointer">Şəkil çək<input type="file" id="ecam" accept="image/*" capture="environment" hidden></label><label class="b2" style="cursor:pointer">Qalereyadan seç<input type="file" id="efile" accept="image/*" multiple hidden></label></div></div>
-  ${field('Ad', 'e_name', w.name, 'required')}<div class="two"><label class="f"><span>Növ</span><select id="e_cat">${[...new Set([...cats(), w.cat])].map(c => `<option ${c === w.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>${field('Qiymət, AZN (boş: razılaşma ilə)', 'e_price', w.price)}${field('Material', 'e_material', w.material, 'placeholder="Sarı qızıl, 585 əyar"')}${field('Daş', 'e_stone', w.stone)}${field('Çəki', 'e_weight', w.weight, 'placeholder="3,8 q"')}${field('Ölçü', 'e_sizes', w.sizes, 'placeholder="15 – 19 mm"')}</div>${area('Təsvir', 'e_desc', w.desc)}
+  ${field('Ad', 'e_name', w.name, 'required')}<div class="two"><label class="f"><span>Növ</span><select id="e_cat">${[...new Set([...cats(), w.cat])].map(c => `<option value="${esc(c)}" ${c === w.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>${field('Qiymət, AZN (boş: razılaşma ilə)', 'e_price', w.price)}${field('Material', 'e_material', w.material, 'placeholder="Sarı qızıl, 585 əyar"')}${field('Daş', 'e_stone', w.stone)}${field('Çəki', 'e_weight', w.weight, 'placeholder="3,8 q"')}${field('Ölçü', 'e_sizes', w.sizes, 'placeholder="15 – 19 mm"')}</div>${area('Təsvir', 'e_desc', w.desc)}<details class="more"><summary>İngilis və rus dilində (istəyə bağlı)</summary><div class="two">${field('Ad, ingiliscə', 'e_name_en', w.name_en)}${field('Ad, rusca', 'e_name_ru', w.name_ru)}</div>${area('Təsvir, ingiliscə', 'e_desc_en', w.desc_en)}${area('Təsvir, rusca', 'e_desc_ru', w.desc_ru)}</details>
   <div>${ck('Ana səhifədə, portfolioda göstər', 'portfolio')}${ck('Kataloqda göstər, sifariş qəbul et', 'catalog')}${ck('Saytda görünsün', 'published')}</div><p class="err"></p><footer><button type="button" class="b2" data-a="close">İmtina</button><button class="b1">Yadda saxla</button></footer></form>`, true);
   dlg.dataset.k = 'edit'; drawPics();
 }
@@ -391,15 +463,18 @@ async function cutPic(i) {
 }
 async function saveWork(f) {
   if (!ed.pics.length) { f.querySelector('.err').textContent = 'Ən azı bir şəkil əlavə edin.'; return; }
-  const d = {}, images = []; for (const k of ['name', 'cat', 'price', 'material', 'stone', 'weight', 'sizes', 'desc']) d[k] = val('e_' + k); for (const k of ['portfolio', 'catalog', 'published']) d[k] = $('#e_' + k).checked;
+  const d = {}, images = []; for (const k of ['name', 'cat', 'price', 'material', 'stone', 'weight', 'sizes', 'desc', 'name_en', 'name_ru', 'desc_en', 'desc_ru']) d[k] = val('e_' + k); for (const k of ['portfolio', 'catalog', 'published']) d[k] = $('#e_' + k).checked;
   const e = ed; for (const p of e.pics) images.push(p.blob ? { ...await B.put(`works/${uid()}${p.png ? '.png' : ''}`, p.blob), png: p.png || p.blob.type === 'image/png' } : p);
   d.images = images; e.id ? await B.set('works/' + e.id, d) : await B.add('works', { ...d, order: Math.min(0, ...S.works.map(w => w.order ?? 0)) - 1, at: Date.now() });
-  e.gone.forEach(p => B.rm(p)); dlg.close(); toast(e.id ? 'Dəyişiklik yadda saxlanıldı' : 'Məhsul əlavə olundu');
+  const used = new Set([...S.orders, ...S.certs].map(o => o.img)); e.gone.forEach(p => used.has('fs:' + p.split('/').pop()) || used.has('demo:' + p) || B.rm(p)); dlg.close(); toast(e.id ? 'Dəyişiklik yadda saxlanıldı' : 'Məhsul əlavə olundu');
 }
 
 /* ---------- Düymələr ---------- */
 const go = h => { if (dlg.open) dlg.close(); if (route() === h) render(); else location.hash = h; };
 const A = {
+  slide: i => { beat = Date.now(); slideTo(+i); }, still: () => { S.still = !S.still; beat = Date.now(); render(); },
+  certnew: id => certDialog(id), cert: id => certOpen(id), certprint: id => { certOpen(id); setTimeout(() => print(), 350); },
+  certoff: async id => { if (await ask('Bu sertifikat ləğv edilsin? Yoxlayanlar onun etibarsız olduğunu görəcək.', 'Ləğv et')) await B.set('certs/' + id, { revoked: true }); },
   cal: calendar, mod: k => { myMode = k; try { localStorage.setItem('ziba-mod', k); } catch {} theme(); render(); },
   close: () => dlg.close(), print: () => print(), login: () => { after = { act: null, contract: true, fromLogin: true }; loginDialog(); }, with: signWith, sigclear: () => sig.clear(),
   async forgot() { const m = val('lmail'), e = dlg.querySelector('.err'); if (!m) { e.textContent = 'Əvvəl e-poçtunuzu yazın.'; return; } await B.forgot(m); toast('Şifrəni yeniləmək üçün e-poçtunuza məktub göndərildi'); },
@@ -420,7 +495,7 @@ const A = {
   saveme: async () => { await B.set('users/' + S.user.uid, { name: val('hname'), phone: val('hphone'), email: val('hmail'), social: val('hsoc'), likes: S.me?.likes || [] }); toast('Yadda saxlanıldı'); }, out: async () => { await B.signOut(); go('home'); },
   tab: t => { S.tab = t; go('usta'); }, new: () => editDialog(), edit: editDialog, cut: i => cutPic(+i), first: i => { ed.pics.unshift(...ed.pics.splice(+i, 1)); drawPics(); }, delpic: i => { const [p] = ed.pics.splice(+i, 1); if (p.path) ed.gone.push(p.path); drawPics(); },
   mv: async (id, d) => { const L = [...S.works], i = L.findIndex(w => w.id === id), j = i + +d; [L[i], L[j]] = [L[j], L[i]]; await Promise.all(L.map((w, k) => w.order === k ? 0 : B.set('works/' + w.id, { order: k }))); },
-  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set(S.orders.map(o => o.img)); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
+  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set([...S.orders, ...S.certs].map(o => o.img)); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
   role: r => { if (dlg.open) dlg.close(); after = null; B.setRole(r); if (r === 'admin') go('usta'); else if (route() === 'usta') go('home'); }, reset: async () => { if (await ask('Sınaqda etdiyiniz bütün dəyişikliklər silinsin?', 'Sıfırla')) B.reset(); }
 };
 document.addEventListener('click', async e => {
@@ -439,25 +514,26 @@ document.addEventListener('submit', async e => {
     if (f.id === 'fsign') await saveSign(f);
     if (f.id === 'forder') await sendOrder(f);
     if (f.id === 'fwork') await saveWork(f);
+    if (f.id === 'fcert') await saveCert(f);
+    if (f.id === 'fcheck') { const n = certNo(val('cno')); if (n) location.hash = 'sertifikat-' + n; }
     if (f.id === 'fsite') {
-      const pick = n => f.querySelector(`[name=${n}]:checked`)?.value, lf = $('#glogo').files[0], ol = s.logo?.path, file = $('#ghero').files[0], old = s.hero?.path;
+      const pick = n => f.querySelector(`[name=${n}]:checked`)?.value, lf = $('#glogo').files[0], ol = s.logo?.path;
       const d = { name: val('gname'), intro: val('gintro'), albumTitle: val('galbum'), mode: pick('gmode') || s.mode, cats: [...new Set(val('gcats').split('\n').map(x => x.trim()).filter(Boolean))], paper: pick('gpaper') || s.paper, layout: pick('glayout') || s.layout, font: pick('gfont') || s.font, about: val('gabout'), phone: val('gphone'), email: val('gmail'), instagram: val('ginsta'), facebook: val('gface'), address: val('gaddr') };
-      if (file) d.hero = await B.put('works/' + uid(), await shrink(file, 2000));
       if (lf) { const l = await B.put('works/' + uid(), await shrink(new File([lf], 'l.png', { type: 'image/png' }), 900)); d.logo = { ...l, mark: '' }; }
-      shown = ''; await B.set('site/main', d); if (file && old) B.rm(old); if (lf && ol) B.rm(ol); toast('Görünüş yadda saxlanıldı');
+      shown = ''; await B.set('site/main', d); if (lf && ol) B.rm(ol); toast('Görünüş yadda saxlanıldı');
     }
     if (f.id === 'fcon') { const contract = $('#ctextarea').value.trim(), seller = val('cseller'), ch = contract !== s.contract || seller !== s.seller; shown = ''; await B.set('site/main', { contract, seller, contractVersion: s.contractVersion + (ch ? 1 : 0) }); toast('Müqavilə yadda saxlanıldı'); }
   } catch (x) { console.error(x); const er = f.querySelector('.err'); er ? er.textContent = why(x) : toast(why(x)); } finally { if (btn?.isConnected) btn.disabled = false; }
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'lang') { setLang(t.value); if (dlg.open) dlg.close(); render(); }
   if (t.id === 'efile' || t.id === 'ecam') { addPics([...t.files]); t.value = ''; }
   if (t.id === 'glogo' && t.files[0]) $('#glogoimg').src = URL.createObjectURL(t.files[0]);
-  if (t.id === 'ghero' && t.files[0]) t.closest('.row').querySelector('img').src = URL.createObjectURL(t.files[0]);
   if (t.id === 'mfile' && t.files[0]) { const f = t.files[0]; if (!TYPES.test(f.type) && !/^image\//.test(f.type)) toast('Şəkil, PDF və ya video seçin'); else if (/^video/.test(f.type) && !B.limit.video) toast('Video hələ göndərilmir. Şəkil və ya PDF seçin.'); else if (f.size > B.limit.size && !/^image\/(png|jpeg|webp)$/.test(f.type)) toast(`Fayl ${B.limit.size < 1e6 ? '900 KB' : '50 MB'}-dan böyükdür`); else S.attach = { f, name: f.name }; t.value = ''; render(); }
 });
 let qt; document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); S.page = S.q ? 1 : 0; render(); }, 250); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'mtext' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); sendMsg(); } });
 
-theme();
+certLoad(); theme();
 if (!B.demo && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

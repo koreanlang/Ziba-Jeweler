@@ -30,6 +30,13 @@ service cloud.firestore {
         && id == request.auth.uid + '_v' + string(request.resource.data.version);
     }
 
+    // Sertifikat: nömrəni bilən yoxlaya bilər, siyahını yalnız usta görür. Silinmir, yalnız ləğv edilir
+    match /certs/{id} {
+      allow get: if true;
+      allow list, create: if admin();
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revoked']);
+    }
+
     match /orders/{id} {
       allow read: if admin() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow create: if me(request.resource.data.uid)
