@@ -8,3 +8,7 @@ Zərgər saytı: portfolio, vərəqlənən kataloq, sifariş, usta ilə yazışm
 - `firestore.rules`, `storage.rules`: kimin nəyi görə və dəyişə bildiyi.
 
 Canlı açmaq qaydası: [QURASDIRMA.md](QURASDIRMA.md)
+
+## 3D görünüş
+
+Şəkildən 3D görünüş ustanın brauzerində qurulur (`solid.js`, `ai/`), şəkil kənar xidmətə göndərilmir. İstifadə olunan açıq modellər və kitabxanalar: Depth Anything V2 Small (Apache-2.0), U²-Net/silueta (Apache-2.0), ONNX Runtime Web (MIT), three.js (MIT), meshoptimizer (MIT).

@@ -63,16 +63,24 @@ function geometry(T, { pos, idx }, crease) {
 let now = null;
 export function stop() { if (!now) return; cancelAnimationFrame(now.raf); now.ro.disconnect(); now.r.dispose(); now.r.forceContextLoss(); now.r.domElement.remove(); now = null; }
 export async function show(box, blob, { metal = 'silver', stone = '#3d8fd1' } = {}) {
-  const [T, parts] = await Promise.all([three(), unpack(blob)]); stop(); if (!box.isConnected) return;
+  const [T, parts] = await Promise.all([three(), unpack(blob)]), G = new T.Group();
+  if (parts[0]) G.add(new T.Mesh(geometry(T, parts[0], .7), new T.MeshStandardMaterial({ color: METALS[metal]?.[1] ?? METALS.silver[1], metalness: 1, roughness: .17, side: T.DoubleSide })));
+  if (parts[1]) G.add(new T.Mesh(geometry(T, parts[1], .15), new T.MeshPhysicalMaterial({ color: stone, metalness: .15, roughness: .02, ior: 2.2, clearcoat: 1, envMapIntensity: 1.7, transparent: true, opacity: .9, side: T.DoubleSide })));
+  G.rotation.x = -Math.PI / 2; // CAD proqramlarında yuxarı ox Z-dir
+  stage(T, box, G, .6, .35);
+}
+// Şəkildən qurulan həcm
+export async function showSolid(box, blob, opt) {
+  const [T, S] = await Promise.all([three(), import('./solid.js')]), s = await S.readSolid(blob); stage(T, box, S.solidMesh(T, s, opt), -.35, .12);
+}
+function stage(T, box, G, ry, rx) {
+  stop(); if (!box.isConnected) return;
   const r = new T.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
   const env = new T.Scene(), panel = (w, h, x, y, z, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
   env.background = new T.Color(.13, .13, .15); panel(6, 8, -8, 5, 5, 5); panel(3, 9, 9, 2, 2, 4); panel(12, 3, 0, 10, 0, 6); panel(2, 6, 3, 1, 10, 3); panel(10, 4, 0, -9, 2, .6); panel(4, 6, -3, 2, -10, 2.5);
   const pm = new T.PMREMGenerator(r), sc = new T.Scene(); sc.environment = pm.fromScene(env, .02).texture; pm.dispose();
-  const cam = new T.PerspectiveCamera(30, 1, .1, 50), G = new T.Group(); sc.add(G);
-  if (parts[0]) G.add(new T.Mesh(geometry(T, parts[0], .7), new T.MeshStandardMaterial({ color: METALS[metal]?.[1] ?? METALS.silver[1], metalness: 1, roughness: .17, side: T.DoubleSide })));
-  if (parts[1]) G.add(new T.Mesh(geometry(T, parts[1], .15), new T.MeshPhysicalMaterial({ color: stone, metalness: .15, roughness: .02, ior: 2.2, clearcoat: 1, envMapIntensity: 1.7, transparent: true, opacity: .9, side: T.DoubleSide })));
-  G.rotation.x = -Math.PI / 2; // CAD proqramlarında yuxarı ox Z-dir
-  const O = new T.Group(); sc.remove(G); O.add(G); sc.add(O); let ry = .6, rx = .35, zoom = 4.6, idle = 0; const c = r.domElement, pts = new Map();
+  const cam = new T.PerspectiveCamera(30, 1, .1, 50);
+  const O = new T.Group(); O.add(G); sc.add(O); let zoom = 4.6, idle = 0; const c = r.domElement, pts = new Map();
   c.tabIndex = 0; c.setAttribute('role', 'img'); c.setAttribute('aria-label', '3D model. Barmaqla və ya oxlarla çevirin'); box.prepend(c);
   c.onpointerdown = e => { try { c.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, [e.clientX, e.clientY]); };
   c.onpointermove = e => { const p = pts.get(e.pointerId); if (!p) return; const two = [...pts.values()], d0 = two.length > 1 && Math.hypot(two[0][0] - two[1][0], two[0][1] - two[1][1]); const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (two.length > 1) zoom *= d0 / (Math.hypot(two[0][0] - two[1][0], two[0][1] - two[1][1]) || d0); else { ry += dx * .009; rx += dy * .009; } idle = 0; };

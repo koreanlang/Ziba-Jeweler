@@ -315,10 +315,32 @@ Təsvir, rusca|Description in Russian|Описание на русском
 Ana səhifədə, portfolioda göstər|Show on the home page, in the portfolio|Показывать на главной, в портфолио
 Kataloqda göstər, sifariş qəbul et|Show in the catalogue and accept orders|Показывать в каталоге и принимать заказы
 Saytda görünsün|Visible on the site|Показывать на сайте
-3D model (istəyə bağlı)|3D model (optional)|3D-модель (по желанию)
-3D model açılır…|Opening the 3D model…|Открываем 3D-модель…
-3D model açılmadı. Şəkillərə baxın.|The 3D model did not open. See the pictures.|3D-модель не открылась. Посмотрите фотографии.
-Barmaqla və ya siçanla çevirin, iki barmaqla yaxınlaşdırın.|Turn it with a finger or the mouse, pinch to zoom.|Поворачивайте пальцем или мышью, приближайте двумя пальцами.
+3D görünüş|3D view|3D-вид
+3D görünüş açılır…|Opening the 3D view…|Открываем 3D-вид…
+3D görünüş açılmadı. Şəkillərə baxın.|The 3D view did not open. See the pictures.|3D-вид не открылся. Посмотрите фотографии.
+Barmaqla və ya siçanla çevirin.|Turn it with a finger or the mouse.|Поворачивайте пальцем или мышью.
+Şəkildən qurulub: görünməyən tərəflər təxminidir.|Built from a photo: the sides you can't see in it are approximate.|Построено по фото: невидимые на нём стороны приблизительны.
+360° görünüş. Barmaqla və ya oxlarla çevirin|360° view. Turn it with a finger or the arrow keys|Вид 360°. Поворачивайте пальцем или стрелками
+Şəkil əlavə edin, 3D görünüş özü qurulacaq.|Add a photo and the 3D view is built by itself.|Добавьте фото, 3D-вид построится сам.
+Qalınlıq|Thickness|Толщина
+Arxa tərəf|Back side|Обратная сторона
+Öndəki kimi|Same as the front|Как спереди
+Hamar metal|Plain metal|Гладкий металл
+360° video seç|Choose a 360° video|Выбрать видео 360°
+3D görünüşü sil|Delete the 3D view|Удалить 3D-вид
+Hər tərəfi olduğu kimi göstərmək üçün məhsulu fırlanan altlığa qoyub bir tam dövrəni 8–15 saniyə çəkin. Telefon yerindən tərpənməsin.|To show every side as it really is, put the piece on a turntable and film one full turn for 8–15 seconds. Keep the phone still.|Чтобы показать все стороны как есть, поставьте изделие на поворотный столик и снимите один полный оборот за 8–15 секунд. Телефон держите неподвижно.
+3D görünüş qurulan kimi yadda saxlanılacaq|It will be saved as soon as the 3D view is built|Сохранится, как только построится 3D-вид
+STL faylım var|I have an STL file|У меня есть STL-файл
+3D qur|Build 3D|Построить 3D
+3D yenilə|Rebuild 3D|Обновить 3D
+3D görünüş qurulur…|Building the 3D view…|Строим 3D-вид…
+3D görünüş hazırdır. Çevirib yoxlayın, lazım olsa qalınlığı dəyişin.|The 3D view is ready. Turn it to check, and adjust the thickness if needed.|3D-вид готов. Поверните и проверьте, при необходимости измените толщину.
+Bu şəkildə məhsul aydın seçilmədi. Düz fonda, yaxından çəkin.|The piece was not clear in this photo. Shoot it close up on a plain background.|Изделие на фото не распознано. Снимите его крупно на ровном фоне.
+3D görünüş qurulmadı. İnterneti yoxlayıb "3D qur" düyməsini basın.|The 3D view was not built. Check the internet and press "Build 3D".|3D-вид не построен. Проверьте интернет и нажмите «Построить 3D».
+Video hazırlanır…|Preparing the video…|Готовим видео…
+360° görünüş hazırdır.|The 360° view is ready.|Вид 360° готов.
+Video çox qısadır. Bir tam dövrəni 8–15 saniyə çəkin.|The video is too short. Film one full turn for 8–15 seconds.|Видео слишком короткое. Снимите полный оборот за 8–15 секунд.
+Bu video açılmadı. MP4 formatında çəkib yenidən seçin.|This video did not open. Film it as MP4 and choose it again.|Видео не открылось. Снимите в формате MP4 и выберите снова.
 3D model. Barmaqla və ya oxlarla çevirin|3D model. Turn it with a finger or the arrow keys|3D-модель. Поворачивайте пальцем или стрелками
 Zərgərlik proqramından (Rhino, Matrix, ZBrush) STL faylını seçin. Müştəri məhsulu barmaqla çevirəcək.|Choose the STL file from your jewellery software (Rhino, Matrix, ZBrush). Customers can turn the piece with a finger.|Выберите STL-файл из ювелирной программы (Rhino, Matrix, ZBrush). Клиент сможет поворачивать изделие пальцем.
 Metal hissə (STL)|Metal part (STL)|Металл (STL)
@@ -376,6 +398,7 @@ const mre = MON.join('|'), G = { Sarı: ['Yellow', 'Жёлтое'], Ağ: ['White
 const P = [
   [new RegExp(`^(\\d+ )?(${mre}) (\\d{4})$`), (a, d, m, y) => `${d || ''}${MO.en[MON.indexOf(m)]} ${y}`, (a, d, m, y) => `${d || ''}${MO.ru[MON.indexOf(m)]} ${y}`],
   [/^(Sarı|Ağ|Çəhrayı) qızıl, (\d+) əyar$/, (a, k, n) => `${G[k][0]} gold, ${n} fineness`, (a, k, n) => `${G[k][1]} золото, ${n} проба`],
+  [/^Bir dəfəlik hazırlıq: (\d+)%$/, 'One-time setup: $1%', 'Разовая подготовка: $1%'], [/^Video hazırlanır: (\d+)%$/, 'Preparing the video: $1%', 'Готовим видео: $1%'],
   [/^Hazırdır: (.+)$/, 'Ready: $1', 'Готово: $1'],
   [/^Gümüş, (\d+) əyar$/, 'Silver, $1 fineness', 'Серебро, $1 проба'],
   [/^(Cütü )?([\d,.]+) q$/, (a, c, n) => `${n} g${c ? ' the pair' : ''}`, (a, c, n) => `${n} г${c ? ' за пару' : ''}`],

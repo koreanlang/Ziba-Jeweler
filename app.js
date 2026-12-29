@@ -5,7 +5,9 @@ import { cutout } from './cutout.js';
 import { LANGS, getLang, setLang, tr } from './i18n.js';
 import './depth.js';
 import { STARTER } from './starter.js';
-import { METALS, pack, show as show3d, stop as stop3d } from './model3d.js';
+import { METALS, pack, show as show3d, showSolid, stop as stop3d } from './model3d.js';
+import { makeSolid } from './solid.js';
+import { packSpin, showSpin } from './spin.js';
 import { POLICY, POLICY_DATE } from './policy.js';
 
 /* ---------- Köməkçilər ---------- */
@@ -170,7 +172,10 @@ const nm = w => w[`name_${getLang()}`] || w.name, ds = w => w[`desc_${getLang()}
 const dep = i => i?.depth && src(i.depth) ? `data-depth="${src(i.depth)}"` : '';
 const pic = (w, x = '') => { const i = w.images?.[0]; return i ? `<img src="${src(i.url)}" alt="${esc(nm(w))}" class="${i.png ? 'png' : ''}" ${dep(i)} ${x} draggable="false">` : ''; };
 const liked = id => !!S.me?.likes?.includes(id);
-const tag3 = w => w.model ? '<b class="t3">3D</b>' : '';
+// Hazır məhsulların 3D görünüşü köhnə yazılarda da işləsin
+const sol = i => 'solid' in i ? i.solid : STARTER.find(s => s.images[0].url === i.url)?.images[0].solid;
+const tri = w => { const i = (w.images || []).map(x => ({ solid: sol(x) })).find(x => x.solid); return w.model ? { kind: 'model', ...w.model } : w.spin ? { kind: 'spin', ...w.spin } : i ? { kind: 'solid', ...i.solid } : null; };
+const tag3 = w => tri(w) ? '<b class="t3">3D</b>' : '';
 const heart = w => S.user?.admin ? '' : `<button class="ic like" data-a="like" data-id="${esc(w.id)}" aria-pressed="${liked(w.id)}" aria-label="Bəyən: ${esc(nm(w))}">${ico('heart')}</button>`;
 const spec = w => `<dl class="sp2">${[['Material', w.material], ['Daş', w.stone], ['Çəki', w.weight], ['Ölçü', w.sizes]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`;
 const mainBtn = w => S.user?.admin ? `<button class="b1" data-a="edit" data-id="${esc(w.id)}">Dəyiş</button>` : `<button class="b1" data-a="order" data-id="${esc(w.id)}">Sifariş ver</button>`;
@@ -238,13 +243,13 @@ function turn(d) {
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (route() === 'kataloq' && book.el && book.one !== innerWidth < 760) render(); }, 150); });
 
 function viewWork(id) {
-  const w = S.works.find(x => x.id === id); if (!w) return;
-  open(`<div class="dl">${head(esc(nm(w)))}${w.model ? `<div class="m3" id="m3"><p class="hint">3D model açılır…</p></div><p class="hint m3h">Barmaqla və ya siçanla çevirin, iki barmaqla yaxınlaşdırın.</p>` : ''}<div class="big">${(w.images || []).map(i => `<span class="bi"><img src="${src(i.url)}" alt="${esc(nm(w))}" ${dep(i)}></span>`).join('')}</div>${ds(w) ? `<p>${esc(ds(w))}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
+  const w = S.works.find(x => x.id === id); if (!w) return; const t3 = tri(w);
+  open(`<div class="dl">${head(esc(nm(w)))}${t3 ? `<div class="m3" id="m3"><p class="hint">3D görünüş açılır…</p></div><p class="hint m3h"><span>Barmaqla və ya siçanla çevirin.</span>${t3.kind === 'solid' ? ' <span>Şəkildən qurulub: görünməyən tərəflər təxminidir.</span>' : ''}</p>` : ''}<div class="big">${(w.images || []).map(i => `<span class="bi"><img src="${src(i.url)}" alt="${esc(nm(w))}" ${dep(i)}></span>`).join('')}</div>${ds(w) ? `<p>${esc(ds(w))}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
   dlg.dataset.k = 'view:' + id;
-  if (w.model) open3d($('#m3'), w.model);
+  if (t3) open3d($('#m3'), t3);
 }
 async function open3d(box, m, blob) {
-  try { await show3d(box, blob || await B.file(m.url), m); box.querySelector('p')?.remove(); } catch (e) { console.warn(e); const p = box.querySelector('p') || box.appendChild(document.createElement('p')); p.className = 'hint'; p.textContent = '3D model açılmadı. Şəkillərə baxın.'; }
+  try { const f = blob || await B.file(m.url); if (m.kind !== 'spin') box.querySelectorAll('.spin').forEach(x => x.remove()); else stop3d(); await (m.kind === 'spin' ? showSpin(box, f) : m.kind === 'solid' ? showSolid(box, f, m) : show3d(box, f, m)); box.querySelector('p')?.remove(); } catch (e) { console.warn(e); const p = box.querySelector('p') || box.appendChild(document.createElement('p')); p.className = 'hint'; p.textContent = '3D görünüş açılmadı. Şəkillərə baxın.'; }
 }
 
 /* ---------- Qeydiyyat və müqavilə ---------- */
@@ -455,19 +460,44 @@ async function shrink(file, max = 1800) {
 let ed;
 function editDialog(id) {
   const w = S.works.find(x => x.id === id) || { cat: cats()[0], portfolio: true, catalog: true, published: true, images: [] };
-  ed = { id, w, model: w.model ? { ...w.model } : null, stl: [null, null], pics: (w.images || []).map(i => ({ ...i })), gone: [] };
+  ed = { id, w, model: w.model ? { ...w.model } : null, spin: w.spin ? { ...w.spin } : null, stl: [null, null], pics: (w.images || []).map(i => ({ ...i, solid: sol(i) ? { ...sol(i) } : null })), gone: [] };
   const ck = (l, k) => `<label class="ck"><input type="checkbox" id="e_${k}" ${w[k] ? 'checked' : ''}><span>${l}</span></label>`;
   open(`<form id="fwork">${head(id ? 'Məhsulu dəyiş' : 'Yeni məhsul')}<div class="f"><span>Şəkillər</span><div class="pics" id="pics"></div><div class="row"><label class="b2" style="cursor:pointer">Şəkil çək<input type="file" id="ecam" accept="image/*" capture="environment" hidden></label><label class="b2" style="cursor:pointer">Qalereyadan seç<input type="file" id="efile" accept="image/*" multiple hidden></label></div></div>
-  <div class="f"><span>3D model (istəyə bağlı)</span><div class="m3" id="em3" hidden></div><p class="hint" id="em3t">Zərgərlik proqramından (Rhino, Matrix, ZBrush) STL faylını seçin. Müştəri məhsulu barmaqla çevirəcək.</p>
-  <div class="row"><label class="b2" style="cursor:pointer">Metal hissə (STL)<input type="file" id="e_stl0" accept=".stl,model/stl" hidden></label><label class="b2" style="cursor:pointer">Daşlar (STL)<input type="file" id="e_stl1" accept=".stl,model/stl" hidden></label><button type="button" class="b3" data-a="del3d" id="e_del3" hidden>Modeli sil</button></div>
+  <div class="f"><span>3D görünüş</span><div class="m3" id="em3" hidden></div><p class="hint" id="em3t" role="status">Şəkil əlavə edin, 3D görünüş özü qurulacaq.</p>
+  <div class="two" id="esol" hidden><label class="f"><span>Qalınlıq</span><input type="range" id="e_k" min="5" max="100" value="50"></label><label class="f"><span>Arxa tərəf</span><select id="e_back"><option value="same">Öndəki kimi</option><option value="plain">Hamar metal</option></select></label></div>
+  <div class="row"><label class="b2" style="cursor:pointer">360° video seç<input type="file" id="e_vid" accept="video/*" hidden></label><button type="button" class="b3" data-a="del3d" id="e_del3" hidden>3D görünüşü sil</button></div>
+  <p class="hint">Hər tərəfi olduğu kimi göstərmək üçün məhsulu fırlanan altlığa qoyub bir tam dövrəni 8–15 saniyə çəkin. Telefon yerindən tərpənməsin.</p>
+  <details class="more"><summary>STL faylım var</summary><p class="hint">Zərgərlik proqramından (Rhino, Matrix, ZBrush) STL faylını seçin. Müştəri məhsulu barmaqla çevirəcək.</p><div class="row"><label class="b2" style="cursor:pointer">Metal hissə (STL)<input type="file" id="e_stl0" accept=".stl,model/stl" hidden></label><label class="b2" style="cursor:pointer">Daşlar (STL)<input type="file" id="e_stl1" accept=".stl,model/stl" hidden></label></div>
   <div class="two"><label class="f"><span>Metalın rəngi</span><select id="e_metal">${Object.entries(METALS).map(([k, m]) => `<option value="${k}" ${(w.model?.metal || 'silver') === k ? 'selected' : ''}>${m[0]}</option>`).join('')}</select></label><label class="f"><span>Daşın rəngi</span><input type="color" id="e_gem" value="${esc(w.model?.gem || '#3d8fd1')}"></label></div>
-  <p class="hint">Model saytda sadələşdirilmiş halda saxlanılır, amma bacaran adam onu saytdan götürə bilər. Gizli saxlamaq istədiyiniz dizaynın modelini yükləməyin.</p></div>
+  <p class="hint">Model saytda sadələşdirilmiş halda saxlanılır, amma bacaran adam onu saytdan götürə bilər. Gizli saxlamaq istədiyiniz dizaynın modelini yükləməyin.</p></details></div>
   ${field('Ad', 'e_name', w.name, 'required')}<div class="two"><label class="f"><span>Növ</span><select id="e_cat">${[...new Set([...cats(), w.cat])].map(c => `<option value="${esc(c)}" ${c === w.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>${field('Qiymət, AZN (boş: razılaşma ilə)', 'e_price', w.price)}${field('Material', 'e_material', w.material, 'placeholder="Sarı qızıl, 585 əyar"')}${field('Daş', 'e_stone', w.stone)}${field('Çəki', 'e_weight', w.weight, 'placeholder="3,8 q"')}${field('Ölçü', 'e_sizes', w.sizes, 'placeholder="15 – 19 mm"')}</div>${area('Təsvir', 'e_desc', w.desc)}<details class="more"><summary>İngilis və rus dilində (istəyə bağlı)</summary><div class="two">${field('Ad, ingiliscə', 'e_name_en', w.name_en)}${field('Ad, rusca', 'e_name_ru', w.name_ru)}</div>${area('Təsvir, ingiliscə', 'e_desc_en', w.desc_en)}${area('Təsvir, rusca', 'e_desc_ru', w.desc_ru)}</details>
   <div>${ck('Ana səhifədə, portfolioda göstər', 'portfolio')}${ck('Kataloqda göstər, sifariş qəbul et', 'catalog')}${ck('Saytda görünsün', 'published')}</div><p class="err"></p><footer><button type="button" class="b2" data-a="close">İmtina</button><button class="b1">Yadda saxla</button></footer></form>`, true);
-  dlg.dataset.k = 'edit'; drawPics(); if (ed.model) prev3d();
+  dlg.dataset.k = 'edit'; drawPics(); prev3d();
 }
 const look3 = () => ({ metal: $('#e_metal').value, stone: $('#e_gem').value });
-function prev3d() { const b = $('#em3'); b.hidden = false; $('#e_del3').hidden = false; return open3d(b, { ...ed.model, ...look3() }, ed.m3); }
+// Göstəriləcək 3D: STL model, sonra video, sonra şəkildən qurulan həcm
+function now3() { const p = ed.pics.find(x => x.solid); return ed.model ? [{ kind: 'model', ...ed.model, ...look3() }, ed.m3] : ed.spin ? [{ kind: 'spin', ...ed.spin }, ed.spin.blob] : p ? [{ kind: 'solid', ...p.solid }, p.solid.blob] : null; }
+function prev3d() {
+  const b = $('#em3'), n = now3(); if (!b) return; b.hidden = !n; $('#e_del3').hidden = !n; $('#esol').hidden = n?.[0].kind !== 'solid'; if (!n) { stop3d(); b.replaceChildren(); return; }
+  if (n[0].kind === 'solid') { $('#e_k').value = n[0].k ?? 50; $('#e_back').value = n[0].back || 'same'; } return open3d(b, ...n);
+}
+// Hər yeni şəkil növbə ilə 3D görünüşə çevrilir
+let line = Promise.resolve(), busy = 0;
+function solids(list) {
+  const me = ed, live = () => ed === me && dlg.open, say3 = x => { if (live()) $('#em3t').textContent = x; };
+  for (const p of list) busy++, line = line.then(async () => {
+    if (!live() || !me.pics.includes(p)) return; say3('3D görünüş qurulur…');
+    try {
+      const b = p.blob || await B.file(p.url), r = await makeSolid(b, Math.min(B.limit.size, 9e5) - 2e4, q => say3(q < 1 ? `Bir dəfəlik hazırlıq: ${Math.round(q * 100)}%` : '3D görünüş qurulur…'));
+      if (p.solid?.path) me.gone.push(p.solid.path); p.solid = { blob: r, k: p.solid?.k ?? 50, back: p.solid?.back || 'same' }; if (!live()) return; say3('3D görünüş hazırdır. Çevirib yoxlayın, lazım olsa qalınlığı dəyişin.'); drawPics(); await prev3d();
+    } catch (e) { console.warn(e); say3(e?.empty ? 'Bu şəkildə məhsul aydın seçilmədi. Düz fonda, yaxından çəkin.' : '3D görünüş qurulmadı. İnterneti yoxlayıb "3D qur" düyməsini basın.'); }
+  }).finally(() => busy--);
+}
+async function addSpin(file) {
+  const t = $('#em3t'), me = ed; t.textContent = 'Video hazırlanır…';
+  try { const r = await packSpin(file, Math.min(B.limit.size, 9e5) - 2e4, q => { if (ed === me) t.textContent = `Video hazırlanır: ${Math.round(q * 100)}%`; }); if (ed !== me || !dlg.open) return; if (me.spin?.path) me.gone.push(me.spin.path); me.spin = { blob: r }; t.textContent = '360° görünüş hazırdır.'; await prev3d(); }
+  catch (e) { console.warn(e); if (ed === me) t.textContent = e?.short ? 'Video çox qısadır. Bir tam dövrəni 8–15 saniyə çəkin.' : 'Bu video açılmadı. MP4 formatında çəkib yenidən seçin.'; }
+}
 async function add3d(i, file) {
   const t = $('#em3t'), me = ed; if (file.size > 160e6) { t.textContent = 'STL faylı 160 MB-dan böyükdür. Proqramdan daha yüngül variant çıxarın.'; return; }
   me.stl[i] = file; if (!me.stl[0]) { t.textContent = 'İndi metal hissənin STL faylını seçin.'; return; }
@@ -475,18 +505,23 @@ async function add3d(i, file) {
   try { const p = await pack(me.stl, B.limit.size < 1e6 ? 88e4 : 4e6); if (ed !== me || !dlg.open) return; me.m3 = p.blob; me.model = me.model || {}; t.textContent = `Hazırdır: ${me.stl.filter(Boolean).map(f => f.name).join(', ')}`; await prev3d(); }
   catch (e) { console.error(e); t.textContent = 'Bu fayl oxunmadı. STL formatında yadda saxlayıb yenidən seçin.'; }
 }
-function drawPics() { $('#pics').innerHTML = ed.pics.map((p, i) => `<figure><img src="${p.blob ? p.tmp : src(p.url)}" alt="Şəkil ${i + 1}"><button type="button" class="b2" data-a="cut" data-id="${i}">Fonu sil</button><div class="row" style="gap:0;justify-content:space-between">${i ? `<button type="button" class="b3" style="color:inherit" data-a="first" data-id="${i}">Əsas et</button>` : '<span class="hint" style="padding-left:12px">Əsas</span>'}<button type="button" class="b3" data-a="delpic" data-id="${i}">Sil</button></div></figure>`).join('') || '<p class="hint">Hələ şəkil yoxdur.</p>'; }
-async function addPics(files) { for (const f of files) try { const blob = await shrink(f); ed.pics.push({ blob, tmp: URL.createObjectURL(blob), png: false }); } catch { toast(`${f.name} açılmadı. JPG və ya PNG seçin.`); } drawPics(); }
+function drawPics() { $('#pics').innerHTML = ed.pics.map((p, i) => `<figure><img src="${p.blob ? p.tmp : src(p.url)}" alt="Şəkil ${i + 1}"><button type="button" class="b2" data-a="cut" data-id="${i}">Fonu sil</button><button type="button" class="b2" data-a="mk3" data-id="${i}">${p.solid ? '3D yenilə' : '3D qur'}</button><div class="row" style="gap:0;justify-content:space-between">${i ? `<button type="button" class="b3" style="color:inherit" data-a="first" data-id="${i}">Əsas et</button>` : '<span class="hint" style="padding-left:12px">Əsas</span>'}<button type="button" class="b3" data-a="delpic" data-id="${i}">Sil</button></div></figure>`).join('') || '<p class="hint">Hələ şəkil yoxdur.</p>'; }
+async function addPics(files) { const add = []; for (const f of files) try { const blob = await shrink(f), p = { blob, tmp: URL.createObjectURL(blob), png: false }; ed.pics.push(p); add.push(p); } catch { toast(`${f.name} açılmadı. JPG və ya PNG seçin.`); } drawPics(); solids(add); }
 async function cutPic(i) {
   const p = ed.pics[i]; let b = p.blob;
   try { b ||= await (await fetch(B.src(p.url))).blob(); } catch { toast('Bu köhnə şəkil oxunmadı. Onu yenidən qalereyadan əlavə edib fonunu silin.'); return; }
   dlg2.className = 'wide'; const r = await cutout(b, dlg2); if (!r) return;
-  if (p.path) ed.gone.push(p.path); ed.pics[i] = { blob: r, tmp: URL.createObjectURL(r), png: true }; drawPics(); toast('Fon silindi, şəkil PNG oldu');
+  if (p.path) ed.gone.push(p.path); if (p.solid?.path) ed.gone.push(p.solid.path); ed.pics[i] = { blob: r, tmp: URL.createObjectURL(r), png: true, solid: p.solid && { k: p.solid.k, back: p.solid.back, blob: p.solid.blob, url: p.solid.url } }; drawPics(); solids([ed.pics[i]]); toast('Fon silindi, şəkil PNG oldu');
 }
 async function saveWork(f) {
   if (!ed.pics.length) { f.querySelector('.err').textContent = 'Ən azı bir şəkil əlavə edin.'; return; }
   const d = {}, images = []; for (const k of ['name', 'cat', 'price', 'material', 'stone', 'weight', 'sizes', 'desc', 'name_en', 'name_ru', 'desc_en', 'desc_ru']) d[k] = val('e_' + k); for (const k of ['portfolio', 'catalog', 'published']) d[k] = $('#e_' + k).checked;
-  const e = ed; for (const p of e.pics) images.push(p.blob ? { ...await B.put(`works/${uid()}${p.png ? '.png' : ''}`, p.blob), png: p.png || p.blob.type === 'image/png' } : p);
+  const e = ed; if (busy) toast('3D görünüş qurulan kimi yadda saxlanılacaq'); await line;
+  for (const p of e.pics) {
+    let s = p.solid; if (s?.blob) s = { ...await B.put('works/' + uid(), s.blob), k: s.k, back: s.back }; else if (!s?.url) s = null;
+    const { blob, tmp, solid, ...old } = p; images.push({ ...(blob ? { ...await B.put(`works/${uid()}${p.png ? '.png' : ''}`, blob), png: p.png || blob.type === 'image/png' } : old), solid: s || null });
+  }
+  if (e.spin?.blob) e.spin = await B.put('works/' + uid(), e.spin.blob); d.spin = e.spin ? { url: e.spin.url, path: e.spin.path } : null;
   if (e.m3) { if (e.w.model?.path) e.gone.push(e.w.model.path); e.model = await B.put('works/' + uid(), e.m3); }
   d.model = e.model ? { url: e.model.url, path: e.model.path, ...look3(), gem: $('#e_gem').value } : null;
   d.images = images; e.id ? await B.set('works/' + e.id, d) : await B.add('works', { ...d, order: Math.min(0, ...S.works.map(w => w.order ?? 0)) - 1, at: Date.now() });
@@ -517,11 +552,11 @@ const A = {
   unattach: () => { S.attach = null; render(); }, pic: id => { const f = S.msgs.find(m => m.id === id)?.file; if (f) open(`<div class="dl">${head('Şəkil')}<img src="${src(f.url)}" alt="${esc(f.name)}" style="margin:auto;max-height:72vh"></div>`, true); },
   delmsg: async id => { if (!await ask('Mesaj hər iki tərəfdə silinsin?', 'Sil')) return; const m = S.msgs.find(x => x.id === id); await B.del(`chats/${S.peer}/messages/${id}`); if (m?.file?.path) B.rm(m.file.path); },
   saveme: async () => { await B.set('users/' + S.user.uid, { name: val('hname'), phone: val('hphone'), email: val('hmail'), social: val('hsoc'), likes: S.me?.likes || [] }); toast('Yadda saxlanıldı'); }, out: async () => { await B.signOut(); go('home'); },
-  tab: t => { S.tab = t; go('usta'); }, new: () => editDialog(), edit: editDialog, cut: i => cutPic(+i), first: i => { ed.pics.unshift(...ed.pics.splice(+i, 1)); drawPics(); }, delpic: i => { const [p] = ed.pics.splice(+i, 1); if (p.path) ed.gone.push(p.path); drawPics(); },
+  tab: t => { S.tab = t; go('usta'); }, new: () => editDialog(), edit: editDialog, cut: i => cutPic(+i), first: i => { ed.pics.unshift(...ed.pics.splice(+i, 1)); drawPics(); prev3d(); }, delpic: i => { const [p] = ed.pics.splice(+i, 1); for (const q of [p.path, p.solid?.path]) if (q) ed.gone.push(q); drawPics(); prev3d(); },
   mv: async (id, d) => { const L = [...S.works], i = L.findIndex(w => w.id === id), j = i + +d; [L[i], L[j]] = [L[j], L[i]]; await Promise.all(L.map((w, k) => w.order === k ? 0 : B.set('works/' + w.id, { order: k }))); },
-  del3d: () => { if (ed.model?.path) ed.gone.push(ed.model.path); Object.assign(ed, { model: null, m3: null, stl: [null, null] }); stop3d(); $('#em3').hidden = $('#e_del3').hidden = true; },
+  del3d: () => { if (ed.model) { if (ed.model.path) ed.gone.push(ed.model.path); Object.assign(ed, { model: null, m3: null, stl: [null, null] }); } else if (ed.spin) { if (ed.spin.path) ed.gone.push(ed.spin.path); ed.spin = null; } else for (const p of ed.pics) if (p.solid) { if (p.solid.path) ed.gone.push(p.solid.path); p.solid = null; } drawPics(); prev3d(); }, mk3: i => solids([ed.pics[+i]]),
   starter: async () => { const L = STARTER.filter(x => !S.works.some(w => w.id === x.id)); for (const { id, ...w } of L) await B.set('works/' + id, { ...w, at: Date.now() }); await B.set('site/main', { starter: true }); toast('Məhsullar əlavə olundu'); },
-  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set([...S.orders, ...S.certs].map(o => o.img)); if (w.model?.path) B.rm(w.model.path); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
+  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set([...S.orders, ...S.certs].map(o => o.img)); for (const q of [w.model?.path, w.spin?.path, ...(w.images || []).map(i => i.solid?.path)]) if (q) B.rm(q); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
   role: r => { if (dlg.open) dlg.close(); after = null; B.setRole(r); if (r === 'admin') go('usta'); else if (route() === 'usta') go('home'); }, reset: async () => { if (await ask('Sınaqda etdiyiniz bütün dəyişikliklər silinsin?', 'Sıfırla')) B.reset(); }
 };
 document.addEventListener('click', async e => {
@@ -555,6 +590,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'lang') { setLang(t.value); if (dlg.open) dlg.close(); render(); }
   if (t.id === 'e_stl0' || t.id === 'e_stl1') { if (t.files[0]) add3d(+t.id.slice(-1), t.files[0]); t.value = ''; }
+  if (t.id === 'e_vid') { if (t.files[0]) addSpin(t.files[0]); t.value = ''; }
+  if (t.id === 'e_k' || t.id === 'e_back') { const p = ed.pics.find(x => x.solid); if (p) { p.solid.k = +$('#e_k').value; p.solid.back = $('#e_back').value; prev3d(); } }
   if ((t.id === 'e_metal' || t.id === 'e_gem') && ed.model) prev3d();
   if (t.id === 'efile' || t.id === 'ecam') { addPics([...t.files]); t.value = ''; }
   if (t.id === 'glogo' && t.files[0]) $('#glogoimg').src = URL.createObjectURL(t.files[0]);
