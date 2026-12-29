@@ -315,6 +315,28 @@ Təsvir, rusca|Description in Russian|Описание на русском
 Ana səhifədə, portfolioda göstər|Show on the home page, in the portfolio|Показывать на главной, в портфолио
 Kataloqda göstər, sifariş qəbul et|Show in the catalogue and accept orders|Показывать в каталоге и принимать заказы
 Saytda görünsün|Visible on the site|Показывать на сайте
+3D model (istəyə bağlı)|3D model (optional)|3D-модель (по желанию)
+3D model açılır…|Opening the 3D model…|Открываем 3D-модель…
+3D model açılmadı. Şəkillərə baxın.|The 3D model did not open. See the pictures.|3D-модель не открылась. Посмотрите фотографии.
+Barmaqla və ya siçanla çevirin, iki barmaqla yaxınlaşdırın.|Turn it with a finger or the mouse, pinch to zoom.|Поворачивайте пальцем или мышью, приближайте двумя пальцами.
+3D model. Barmaqla və ya oxlarla çevirin|3D model. Turn it with a finger or the arrow keys|3D-модель. Поворачивайте пальцем или стрелками
+Zərgərlik proqramından (Rhino, Matrix, ZBrush) STL faylını seçin. Müştəri məhsulu barmaqla çevirəcək.|Choose the STL file from your jewellery software (Rhino, Matrix, ZBrush). Customers can turn the piece with a finger.|Выберите STL-файл из ювелирной программы (Rhino, Matrix, ZBrush). Клиент сможет поворачивать изделие пальцем.
+Metal hissə (STL)|Metal part (STL)|Металл (STL)
+Daşlar (STL)|Stones (STL)|Камни (STL)
+Modeli sil|Delete model|Удалить модель
+Metalın rəngi|Metal colour|Цвет металла
+Daşın rəngi|Stone colour|Цвет камня
+Sarı qızıl|Yellow gold|Жёлтое золото
+Ağ qızıl|White gold|Белое золото
+Çəhrayı qızıl|Rose gold|Розовое золото
+Model saytda sadələşdirilmiş halda saxlanılır, amma bacaran adam onu saytdan götürə bilər. Gizli saxlamaq istədiyiniz dizaynın modelini yükləməyin.|The site keeps a simplified model, but a skilled person could still copy it. Don't upload designs you want to keep private.|На сайте хранится упрощённая модель, но умелый человек сможет её скопировать. Не загружайте дизайн, который хотите сохранить в тайне.
+STL faylı 160 MB-dan böyükdür. Proqramdan daha yüngül variant çıxarın.|The STL file is larger than 160 MB. Export a lighter version.|STL-файл больше 160 МБ. Сохраните более лёгкий вариант.
+İndi metal hissənin STL faylını seçin.|Now choose the STL file of the metal part.|Теперь выберите STL-файл металлической части.
+Model hazırlanır, bir az gözləyin…|Preparing the model, one moment…|Готовим модель, подождите…
+Bu fayl oxunmadı. STL formatında yadda saxlayıb yenidən seçin.|This file could not be read. Save it as STL and choose it again.|Файл не прочитан. Сохраните его в формате STL и выберите снова.
+Instagramdan 4 iş hazırdır: üzük, qol düymələri, səhəng və lələk kulonu. Əlavə edəndən sonra qiyməti, materialı və ölçünü yazın.|4 pieces from Instagram are ready: a ring, cufflinks, a pitcher and a feather pendant. After adding them, fill in price, material and size.|Готовы 4 работы из Instagram: кольцо, запонки, кулоны «Кувшин» и «Перо». После добавления укажите цену, материал и размер.
+4 məhsulu əlavə et|Add the 4 products|Добавить 4 изделия
+Məhsullar əlavə olundu|Products added|Изделия добавлены
 Fonu sil|Remove background|Удалить фон
 Əsas et|Make main|Сделать главной
 Hələ şəkil yoxdur.|No pictures yet.|Фотографий пока нет.
@@ -354,6 +376,7 @@ const mre = MON.join('|'), G = { Sarı: ['Yellow', 'Жёлтое'], Ağ: ['White
 const P = [
   [new RegExp(`^(\\d+ )?(${mre}) (\\d{4})$`), (a, d, m, y) => `${d || ''}${MO.en[MON.indexOf(m)]} ${y}`, (a, d, m, y) => `${d || ''}${MO.ru[MON.indexOf(m)]} ${y}`],
   [/^(Sarı|Ağ|Çəhrayı) qızıl, (\d+) əyar$/, (a, k, n) => `${G[k][0]} gold, ${n} fineness`, (a, k, n) => `${G[k][1]} золото, ${n} проба`],
+  [/^Hazırdır: (.+)$/, 'Ready: $1', 'Готово: $1'],
   [/^Gümüş, (\d+) əyar$/, 'Silver, $1 fineness', 'Серебро, $1 проба'],
   [/^(Cütü )?([\d,.]+) q$/, (a, c, n) => `${n} g${c ? ' the pair' : ''}`, (a, c, n) => `${n} г${c ? ' за пару' : ''}`],
   [/^([\d,. –-]+) (mm|sm)$/, (a, n, u) => `${n} ${u === 'mm' ? 'mm' : 'cm'}`, (a, n, u) => `${n} ${u === 'mm' ? 'мм' : 'см'}`],

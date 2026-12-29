@@ -14,7 +14,8 @@ service cloud.firestore {
     match /files/{id} {
       allow get: if resource.data.pub == true || admin() || me(resource.data.uid);
       allow create: if request.resource.data.data.size() < 1000000
-        && request.resource.data.type.matches('image/(png|jpeg|webp|gif)|application/pdf')
+        && (request.resource.data.type.matches('image/(png|jpeg|webp|gif)|application/pdf')
+          || (admin() && request.resource.data.type == 'application/octet-stream'))
         && (admin() || (me(request.resource.data.uid) && request.resource.data.pub == false));
       allow delete: if admin() || (me(resource.data.uid) && resource.data.pub == false);
     }

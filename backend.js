@@ -1,6 +1,7 @@
 // İki yaddaş, eyni əmrlər: sınaq (bu brauzer) və Firebase (canlı sayt).
 import { config } from './config.js';
 import { SITE, SAMPLE_WORKS } from './defaults.js';
+import { STARTER } from './starter.js';
 
 export const backend = config.firebase ? await live() : await demo();
 
@@ -38,6 +39,7 @@ async function demo() {
       const x = st.docs['works/' + id]; if (x) for (const k of ['name_en', 'name_ru', 'desc_en', 'desc_ru']) x[k] ||= w[k];
     }
   }
+  if (old && !old.starter) { for (const { id, ...w } of STARTER) st.docs['works/' + id] ||= { ...w }; old.starter = true; }
   const subs = new Set(), userSubs = new Set();
   const parts = p => p.split('/');
   const read = (p, where) => {
@@ -54,6 +56,7 @@ async function demo() {
     limit: { size: 5e7, video: true },
     src: u => u.startsWith('demo:') ? files[u.slice(5)] || '' : u,
     onUser(cb) { userSubs.add(cb); queueMicrotask(() => cb(who())); },
+    file: async u => (await fetch(u.startsWith('demo:') ? files[u.slice(5)] : u)).blob(),
     role: () => st.role || 'guest',
     setRole(r) { st.role = r; tell(); },
     async signIn(kind, v = {}) { st.role = 'guest'; st.me ||= { uid: 'men', name: v.name || '', email: v.email || '', phone: v.phone || '' }; tell(); },
@@ -119,6 +122,7 @@ async function live() {
       asked[id] ||= load(id).catch(e => { console.warn(e); delete asked[id]; });
       return HOLD + id;
     },
+    async file(u) { if (u.startsWith('fs:')) { const id = u.slice(3); if (!got[id]) await (asked[id] ||= load(id)); u = got[id]; if (!u) throw Error('yoxdur'); } return (await fetch(u)).blob(); },
     onUser: cb => { let n = 0; return U.onAuthStateChanged(auth, async u => { const k = ++n, s = await shape(u); if (k === n) cb(s); }); },
     async signIn(kind, v = {}) {
       if (kind === 'google') return U.signInWithPopup(auth, new U.GoogleAuthProvider());

@@ -3,6 +3,9 @@ import { backend as B } from './backend.js';
 import { SITE, CATEGORIES, STATUS, MODES, PAPERS, FONTS } from './defaults.js';
 import { cutout } from './cutout.js';
 import { LANGS, getLang, setLang, tr } from './i18n.js';
+import './depth.js';
+import { STARTER } from './starter.js';
+import { METALS, pack, show as show3d, stop as stop3d } from './model3d.js';
 import { POLICY, POLICY_DATE } from './policy.js';
 
 /* ---------- Köməkçilər ---------- */
@@ -164,8 +167,10 @@ addEventListener('hashchange', () => { if (dlg.open) dlg.close(); certLoad(); re
 
 /* ---------- Məhsullar ---------- */
 const nm = w => w[`name_${getLang()}`] || w.name, ds = w => w[`desc_${getLang()}`] || w.desc;
-const pic = (w, x = '') => { const i = w.images?.[0]; return i ? `<img src="${src(i.url)}" alt="${esc(nm(w))}" class="${i.png ? 'png' : ''}" ${x} draggable="false">` : ''; };
+const dep = i => i?.depth && src(i.depth) ? `data-depth="${src(i.depth)}"` : '';
+const pic = (w, x = '') => { const i = w.images?.[0]; return i ? `<img src="${src(i.url)}" alt="${esc(nm(w))}" class="${i.png ? 'png' : ''}" ${dep(i)} ${x} draggable="false">` : ''; };
 const liked = id => !!S.me?.likes?.includes(id);
+const tag3 = w => w.model ? '<b class="t3">3D</b>' : '';
 const heart = w => S.user?.admin ? '' : `<button class="ic like" data-a="like" data-id="${esc(w.id)}" aria-pressed="${liked(w.id)}" aria-label="Bəyən: ${esc(nm(w))}">${ico('heart')}</button>`;
 const spec = w => `<dl class="sp2">${[['Material', w.material], ['Daş', w.stone], ['Çəki', w.weight], ['Ölçü', w.sizes]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`;
 const mainBtn = w => S.user?.admin ? `<button class="b1" data-a="edit" data-id="${esc(w.id)}">Dəyiş</button>` : `<button class="b1" data-a="order" data-id="${esc(w.id)}">Sifariş ver</button>`;
@@ -186,7 +191,7 @@ function kataloq() {
   <input id="q" type="search" placeholder="Ad, material, daş" aria-label="Kataloqda axtar" value="${esc(S.q)}"><span class="seg"><button data-a="mode" data-id="album" aria-pressed="${S.mode === 'album'}">Albom</button><button data-a="mode" data-id="list" aria-pressed="${S.mode === 'list'}">Siyahı</button></span></div></section>
   ${!W.length ? `<div class="wrap" style="padding-bottom:60px"><div class="empty"><p>${S.only ? 'Hələ heç nə bəyənməmisiniz. Məhsulun yanındakı ürəyə basın.' : S.q || S.cat ? 'Bu seçimə uyğun məhsul yoxdur.' : 'Kataloq hələ boşdur.'}</p><button class="b2" data-a="cat" data-id="">Bütün məhsulları göstər</button></div></div>`
     : S.mode === 'album' ? `<section class="desk"><div class="book" tabindex="0" role="region" aria-label="Albom. Sol və sağ oxla vərəqləyin"></div><div class="turn"><button class="ic" data-a="turn" data-id="-1" aria-label="Əvvəlki səhifə">${ico('l')}</button><span id="pn"></span><button class="ic" data-a="turn" data-id="1" aria-label="Növbəti səhifə">${ico('r')}</button></div></section>`
-      : `<section class="wrap" style="padding-bottom:60px"><div class="grid">${W.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}</button><div class="inf"><div><h3>${esc(nm(w))}</h3><p class="hint">${esc(w.material)}</p><p class="pr" style="white-space:normal">${esc(money(w.price))}</p></div>${heart(w)}</div></article>`).join('')}</div></section>`}`;
+      : `<section class="wrap" style="padding-bottom:60px"><div class="grid">${W.map(w => `<article><button class="ph" data-a="view" data-id="${esc(w.id)}">${pic(w, 'loading="lazy"')}${tag3(w)}</button><div class="inf"><div><h3>${esc(nm(w))}</h3><p class="hint">${esc(w.material)}</p><p class="pr" style="white-space:normal">${esc(money(w.price))}</p></div>${heart(w)}</div></article>`).join('')}</div></section>`}`;
 }
 
 /* Vərəqlənən albom */
@@ -196,7 +201,7 @@ function mountBook() {
   const W = shownWorks(), s = S.site, P = [{ hard: 1, h: `<div class="cov">${s.logo?.url ? `<img src="${src(s.logo.url)}" alt="${esc(s.name)}" draggable="false">` : `<p>${esc(s.name)}</p>`}<h2 style="font-size:30px">${esc(s.albumTitle)}</h2></div>` }];
   const pr = w => `<span class="pr">${esc(money(w.price))}</span>`;
   for (const w of W) {
-    const photo = `<button class="ph" data-a="view" data-id="${esc(w.id)}" aria-label="${esc(nm(w))}: ətraflı bax">${pic(w)}</button>`;
+    const photo = `<button class="ph" data-a="view" data-id="${esc(w.id)}" aria-label="${esc(nm(w))}: ətraflı bax">${pic(w)}${tag3(w)}</button>`;
     if (s.layout === 'spread') { P.push({ h: photo }, { h: `<div class="inf full"><h3>${esc(nm(w))}</h3><p>${esc(ds(w))}</p>${spec(w)}${pr(w)}<div class="row">${mainBtn(w)}${heart(w)}</div></div>` }); }
     else P.push({ h: photo + `<div class="inf"><div class="row sp"><h3>${esc(nm(w))}</h3>${heart(w)}</div>${spec(w)}<div class="row sp">${pr(w)}${mainBtn(w)}</div></div>` });
   }
@@ -234,8 +239,12 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
 
 function viewWork(id) {
   const w = S.works.find(x => x.id === id); if (!w) return;
-  open(`<div class="dl">${head(esc(nm(w)))}<div class="big">${(w.images || []).map(i => `<img src="${src(i.url)}" alt="${esc(nm(w))}">`).join('')}</div>${ds(w) ? `<p>${esc(ds(w))}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
+  open(`<div class="dl">${head(esc(nm(w)))}${w.model ? `<div class="m3" id="m3"><p class="hint">3D model açılır…</p></div><p class="hint m3h">Barmaqla və ya siçanla çevirin, iki barmaqla yaxınlaşdırın.</p>` : ''}<div class="big">${(w.images || []).map(i => `<span class="bi"><img src="${src(i.url)}" alt="${esc(nm(w))}" ${dep(i)}></span>`).join('')}</div>${ds(w) ? `<p>${esc(ds(w))}</p>` : ''}${spec(w)}<div class="row sp"><b style="font-size:20px">${esc(money(w.price))}</b><div class="row">${heart(w)}${S.user?.admin ? '' : `<button class="b2" data-a="askw" data-id="${esc(id)}">Sual ver</button>`}${mainBtn(w)}</div></div></div>`, true);
   dlg.dataset.k = 'view:' + id;
+  if (w.model) open3d($('#m3'), w.model);
+}
+async function open3d(box, m, blob) {
+  try { await show3d(box, blob || await B.file(m.url), m); box.querySelector('p')?.remove(); } catch (e) { console.warn(e); const p = box.querySelector('p') || box.appendChild(document.createElement('p')); p.className = 'hint'; p.textContent = '3D model açılmadı. Şəkillərə baxın.'; }
 }
 
 /* ---------- Qeydiyyat və müqavilə ---------- */
@@ -422,7 +431,7 @@ function usta() {
   const T = [['eserler', 'Məhsullar'], ['gorunus', 'Görünüş'], ['muqavile', 'Müqavilə'], ['sertifikatlar', 'Sertifikatlar'], ['musteriler', 'Müştərilər']], s = S.site;
   const sw = (n, o, cur, bg) => `<div class="swt">${Object.entries(o).map(([k, v]) => `<label><input type="radio" name="${n}" id="${n}_${esc(v)}" value="${esc(v)}" ${cur === v ? 'checked' : ''}><span>${bg ? `<i style="background:${v}"></i>` : ''}<b style="font-weight:500;${n === 'gfont' ? `font:500 22px ${v}` : ''}">${esc(k)}</b></span></label>`).join('')}</div>`;
   const body = {
-    eserler: () => `<div class="row sp" style="margin-bottom:14px"><p class="hint">Sıra kataloqdakı sıradır.</p><button class="b1" data-a="new">Məhsul əlavə et</button></div>${S.works.length ? `<div class="list">${S.works.map((w, i) => { const lk = S.users.filter(u => u.likes?.includes(w.id)).length, id = esc(w.id); return `<article class="it">${pic(w) || '<span class="no"></span>'}<div><h3>${esc(w.name)}</h3><p>${esc([w.material, w.sizes].filter(Boolean).join(', '))}</p><p>${esc(money(w.price))}</p><p class="hint">${[w.published ? '' : 'Gizli', w.portfolio && 'Portfolioda', w.catalog && 'Kataloqda', lk && `${lk} bəyənmə`].filter(Boolean).join(', ')}</p></div><div class="acts"><button class="b2" data-a="edit" data-id="${id}">Dəyiş</button><button class="ic" data-a="mv" data-id="${id}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Yuxarı apar"><span>↑</span></button><button class="ic" data-a="mv" data-id="${id}" data-v="1" ${i < S.works.length - 1 ? '' : 'disabled'} aria-label="Aşağı apar"><span>↓</span></button><button class="b3" data-a="delwork" data-id="${id}">Sil</button></div></article>`; }).join('')}</div>` : '<div class="empty"><p>Hələ məhsul yoxdur. İlk şəkli əlavə edin.</p></div>'}`,
+    eserler: () => `<div class="row sp" style="margin-bottom:14px"><p class="hint">Sıra kataloqdakı sıradır.</p><button class="b1" data-a="new">Məhsul əlavə et</button></div>${!s.starter && STARTER.some(x => !S.works.some(w => w.id === x.id)) ? `<div class="empty" style="margin-bottom:18px"><p>Instagramdan 4 iş hazırdır: üzük, qol düymələri, səhəng və lələk kulonu. Əlavə edəndən sonra qiyməti, materialı və ölçünü yazın.</p><button class="b1" data-a="starter">4 məhsulu əlavə et</button></div>` : ''}${S.works.length ? `<div class="list">${S.works.map((w, i) => { const lk = S.users.filter(u => u.likes?.includes(w.id)).length, id = esc(w.id); return `<article class="it">${pic(w) || '<span class="no"></span>'}<div><h3>${esc(w.name)}</h3><p>${esc([w.material, w.sizes].filter(Boolean).join(', '))}</p><p>${esc(money(w.price))}</p><p class="hint">${[w.published ? '' : 'Gizli', w.portfolio && 'Portfolioda', w.catalog && 'Kataloqda', lk && `${lk} bəyənmə`].filter(Boolean).join(', ')}</p></div><div class="acts"><button class="b2" data-a="edit" data-id="${id}">Dəyiş</button><button class="ic" data-a="mv" data-id="${id}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Yuxarı apar"><span>↑</span></button><button class="ic" data-a="mv" data-id="${id}" data-v="1" ${i < S.works.length - 1 ? '' : 'disabled'} aria-label="Aşağı apar"><span>↓</span></button><button class="b3" data-a="delwork" data-id="${id}">Sil</button></div></article>`; }).join('')}</div>` : '<div class="empty"><p>Hələ məhsul yoxdur. İlk şəkli əlavə edin.</p></div>'}`,
     gorunus: () => `<form class="form" id="fsite">${field('Saytın adı', 'gname', s.name, 'required')}${area('Ana səhifədəki qısa mətn', 'gintro', s.intro)}<p class="hint">Ana səhifədə portfoliodakı məhsulların şəkilləri növbə ilə görünür.</p>
       <div class="f"><span>Loqo (şəffaf fonlu PNG)</span><div class="row"><span style="background:var(--deep);padding:10px 16px;display:block"><img id="glogoimg" src="${src(s.logo?.url)}" alt="" style="height:70px;width:auto"></span><label class="b2" style="cursor:pointer">Loqonu dəyiş<input type="file" id="glogo" accept="image/png,image/webp" hidden></label></div></div>
       <h3>Rəng</h3><div class="f"><span>Sayt ilk açılanda hansı modda olsun</span>${sw('gmode', Object.fromEntries(Object.entries(MODES).map(([k, m]) => [m.name, k])), s.mode)}</div><p class="hint">Müştəri yuxarıdakı üç rəngli düymə ilə özü də dəyişə bilir.</p>
@@ -446,12 +455,25 @@ async function shrink(file, max = 1800) {
 let ed;
 function editDialog(id) {
   const w = S.works.find(x => x.id === id) || { cat: cats()[0], portfolio: true, catalog: true, published: true, images: [] };
-  ed = { id, w, pics: (w.images || []).map(i => ({ ...i })), gone: [] };
+  ed = { id, w, model: w.model ? { ...w.model } : null, stl: [null, null], pics: (w.images || []).map(i => ({ ...i })), gone: [] };
   const ck = (l, k) => `<label class="ck"><input type="checkbox" id="e_${k}" ${w[k] ? 'checked' : ''}><span>${l}</span></label>`;
   open(`<form id="fwork">${head(id ? 'Məhsulu dəyiş' : 'Yeni məhsul')}<div class="f"><span>Şəkillər</span><div class="pics" id="pics"></div><div class="row"><label class="b2" style="cursor:pointer">Şəkil çək<input type="file" id="ecam" accept="image/*" capture="environment" hidden></label><label class="b2" style="cursor:pointer">Qalereyadan seç<input type="file" id="efile" accept="image/*" multiple hidden></label></div></div>
+  <div class="f"><span>3D model (istəyə bağlı)</span><div class="m3" id="em3" hidden></div><p class="hint" id="em3t">Zərgərlik proqramından (Rhino, Matrix, ZBrush) STL faylını seçin. Müştəri məhsulu barmaqla çevirəcək.</p>
+  <div class="row"><label class="b2" style="cursor:pointer">Metal hissə (STL)<input type="file" id="e_stl0" accept=".stl,model/stl" hidden></label><label class="b2" style="cursor:pointer">Daşlar (STL)<input type="file" id="e_stl1" accept=".stl,model/stl" hidden></label><button type="button" class="b3" data-a="del3d" id="e_del3" hidden>Modeli sil</button></div>
+  <div class="two"><label class="f"><span>Metalın rəngi</span><select id="e_metal">${Object.entries(METALS).map(([k, m]) => `<option value="${k}" ${(w.model?.metal || 'silver') === k ? 'selected' : ''}>${m[0]}</option>`).join('')}</select></label><label class="f"><span>Daşın rəngi</span><input type="color" id="e_gem" value="${esc(w.model?.gem || '#3d8fd1')}"></label></div>
+  <p class="hint">Model saytda sadələşdirilmiş halda saxlanılır, amma bacaran adam onu saytdan götürə bilər. Gizli saxlamaq istədiyiniz dizaynın modelini yükləməyin.</p></div>
   ${field('Ad', 'e_name', w.name, 'required')}<div class="two"><label class="f"><span>Növ</span><select id="e_cat">${[...new Set([...cats(), w.cat])].map(c => `<option value="${esc(c)}" ${c === w.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>${field('Qiymət, AZN (boş: razılaşma ilə)', 'e_price', w.price)}${field('Material', 'e_material', w.material, 'placeholder="Sarı qızıl, 585 əyar"')}${field('Daş', 'e_stone', w.stone)}${field('Çəki', 'e_weight', w.weight, 'placeholder="3,8 q"')}${field('Ölçü', 'e_sizes', w.sizes, 'placeholder="15 – 19 mm"')}</div>${area('Təsvir', 'e_desc', w.desc)}<details class="more"><summary>İngilis və rus dilində (istəyə bağlı)</summary><div class="two">${field('Ad, ingiliscə', 'e_name_en', w.name_en)}${field('Ad, rusca', 'e_name_ru', w.name_ru)}</div>${area('Təsvir, ingiliscə', 'e_desc_en', w.desc_en)}${area('Təsvir, rusca', 'e_desc_ru', w.desc_ru)}</details>
   <div>${ck('Ana səhifədə, portfolioda göstər', 'portfolio')}${ck('Kataloqda göstər, sifariş qəbul et', 'catalog')}${ck('Saytda görünsün', 'published')}</div><p class="err"></p><footer><button type="button" class="b2" data-a="close">İmtina</button><button class="b1">Yadda saxla</button></footer></form>`, true);
-  dlg.dataset.k = 'edit'; drawPics();
+  dlg.dataset.k = 'edit'; drawPics(); if (ed.model) prev3d();
+}
+const look3 = () => ({ metal: $('#e_metal').value, stone: $('#e_gem').value });
+function prev3d() { const b = $('#em3'); b.hidden = false; $('#e_del3').hidden = false; return open3d(b, { ...ed.model, ...look3() }, ed.m3); }
+async function add3d(i, file) {
+  const t = $('#em3t'), me = ed; if (file.size > 160e6) { t.textContent = 'STL faylı 160 MB-dan böyükdür. Proqramdan daha yüngül variant çıxarın.'; return; }
+  me.stl[i] = file; if (!me.stl[0]) { t.textContent = 'İndi metal hissənin STL faylını seçin.'; return; }
+  t.textContent = 'Model hazırlanır, bir az gözləyin…'; await new Promise(k => setTimeout(k, 60));
+  try { const p = await pack(me.stl, B.limit.size < 1e6 ? 88e4 : 4e6); if (ed !== me || !dlg.open) return; me.m3 = p.blob; me.model = me.model || {}; t.textContent = `Hazırdır: ${me.stl.filter(Boolean).map(f => f.name).join(', ')}`; await prev3d(); }
+  catch (e) { console.error(e); t.textContent = 'Bu fayl oxunmadı. STL formatında yadda saxlayıb yenidən seçin.'; }
 }
 function drawPics() { $('#pics').innerHTML = ed.pics.map((p, i) => `<figure><img src="${p.blob ? p.tmp : src(p.url)}" alt="Şəkil ${i + 1}"><button type="button" class="b2" data-a="cut" data-id="${i}">Fonu sil</button><div class="row" style="gap:0;justify-content:space-between">${i ? `<button type="button" class="b3" style="color:inherit" data-a="first" data-id="${i}">Əsas et</button>` : '<span class="hint" style="padding-left:12px">Əsas</span>'}<button type="button" class="b3" data-a="delpic" data-id="${i}">Sil</button></div></figure>`).join('') || '<p class="hint">Hələ şəkil yoxdur.</p>'; }
 async function addPics(files) { for (const f of files) try { const blob = await shrink(f); ed.pics.push({ blob, tmp: URL.createObjectURL(blob), png: false }); } catch { toast(`${f.name} açılmadı. JPG və ya PNG seçin.`); } drawPics(); }
@@ -465,6 +487,8 @@ async function saveWork(f) {
   if (!ed.pics.length) { f.querySelector('.err').textContent = 'Ən azı bir şəkil əlavə edin.'; return; }
   const d = {}, images = []; for (const k of ['name', 'cat', 'price', 'material', 'stone', 'weight', 'sizes', 'desc', 'name_en', 'name_ru', 'desc_en', 'desc_ru']) d[k] = val('e_' + k); for (const k of ['portfolio', 'catalog', 'published']) d[k] = $('#e_' + k).checked;
   const e = ed; for (const p of e.pics) images.push(p.blob ? { ...await B.put(`works/${uid()}${p.png ? '.png' : ''}`, p.blob), png: p.png || p.blob.type === 'image/png' } : p);
+  if (e.m3) { if (e.w.model?.path) e.gone.push(e.w.model.path); e.model = await B.put('works/' + uid(), e.m3); }
+  d.model = e.model ? { url: e.model.url, path: e.model.path, ...look3(), gem: $('#e_gem').value } : null;
   d.images = images; e.id ? await B.set('works/' + e.id, d) : await B.add('works', { ...d, order: Math.min(0, ...S.works.map(w => w.order ?? 0)) - 1, at: Date.now() });
   const used = new Set([...S.orders, ...S.certs].map(o => o.img)); e.gone.forEach(p => used.has('fs:' + p.split('/').pop()) || used.has('demo:' + p) || B.rm(p)); dlg.close(); toast(e.id ? 'Dəyişiklik yadda saxlanıldı' : 'Məhsul əlavə olundu');
 }
@@ -495,7 +519,9 @@ const A = {
   saveme: async () => { await B.set('users/' + S.user.uid, { name: val('hname'), phone: val('hphone'), email: val('hmail'), social: val('hsoc'), likes: S.me?.likes || [] }); toast('Yadda saxlanıldı'); }, out: async () => { await B.signOut(); go('home'); },
   tab: t => { S.tab = t; go('usta'); }, new: () => editDialog(), edit: editDialog, cut: i => cutPic(+i), first: i => { ed.pics.unshift(...ed.pics.splice(+i, 1)); drawPics(); }, delpic: i => { const [p] = ed.pics.splice(+i, 1); if (p.path) ed.gone.push(p.path); drawPics(); },
   mv: async (id, d) => { const L = [...S.works], i = L.findIndex(w => w.id === id), j = i + +d; [L[i], L[j]] = [L[j], L[i]]; await Promise.all(L.map((w, k) => w.order === k ? 0 : B.set('works/' + w.id, { order: k }))); },
-  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set([...S.orders, ...S.certs].map(o => o.img)); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
+  del3d: () => { if (ed.model?.path) ed.gone.push(ed.model.path); Object.assign(ed, { model: null, m3: null, stl: [null, null] }); stop3d(); $('#em3').hidden = $('#e_del3').hidden = true; },
+  starter: async () => { const L = STARTER.filter(x => !S.works.some(w => w.id === x.id)); for (const { id, ...w } of L) await B.set('works/' + id, { ...w, at: Date.now() }); await B.set('site/main', { starter: true }); toast('Məhsullar əlavə olundu'); },
+  delwork: async id => { const w = S.works.find(x => x.id === id); if (!await ask(`"${w.name}" həmişəlik silinsin?`, 'Sil')) return; await B.del('works/' + id); const used = new Set([...S.orders, ...S.certs].map(o => o.img)); if (w.model?.path) B.rm(w.model.path); (w.images || []).forEach(i => i.path && !used.has(i.url) && B.rm(i.path)); toast('Məhsul silindi'); },
   role: r => { if (dlg.open) dlg.close(); after = null; B.setRole(r); if (r === 'admin') go('usta'); else if (route() === 'usta') go('home'); }, reset: async () => { if (await ask('Sınaqda etdiyiniz bütün dəyişikliklər silinsin?', 'Sıfırla')) B.reset(); }
 };
 document.addEventListener('click', async e => {
@@ -528,6 +554,8 @@ document.addEventListener('submit', async e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'lang') { setLang(t.value); if (dlg.open) dlg.close(); render(); }
+  if (t.id === 'e_stl0' || t.id === 'e_stl1') { if (t.files[0]) add3d(+t.id.slice(-1), t.files[0]); t.value = ''; }
+  if ((t.id === 'e_metal' || t.id === 'e_gem') && ed.model) prev3d();
   if (t.id === 'efile' || t.id === 'ecam') { addPics([...t.files]); t.value = ''; }
   if (t.id === 'glogo' && t.files[0]) $('#glogoimg').src = URL.createObjectURL(t.files[0]);
   if (t.id === 'mfile' && t.files[0]) { const f = t.files[0]; if (!TYPES.test(f.type) && !/^image\//.test(f.type)) toast('Şəkil, PDF və ya video seçin'); else if (/^video/.test(f.type) && !B.limit.video) toast('Video hələ göndərilmir. Şəkil və ya PDF seçin.'); else if (f.size > B.limit.size && !/^image\/(png|jpeg|webp)$/.test(f.type)) toast(`Fayl ${B.limit.size < 1e6 ? '900 KB' : '50 MB'}-dan böyükdür`); else S.attach = { f, name: f.name }; t.value = ''; render(); }
